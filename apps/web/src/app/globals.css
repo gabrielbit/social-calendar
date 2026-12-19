@@ -18,6 +18,10 @@
 }
 
 @layer components {
+  .plan-button {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50;
+  }
+
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas transition-colors duration-200 ease-out hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50;
   }
@@ -180,7 +184,7 @@ dialog.event-detail-dialog[open] {
 }
 
 .seg-opt-on {
-  @apply text-accent shadow-[inset_0_0_0_1px_theme(colors.accent.DEFAULT)];
+  @apply bg-accent-soft text-accent;
 }
 
 .cal-week {

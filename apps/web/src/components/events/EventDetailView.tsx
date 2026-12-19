@@ -6,6 +6,8 @@ import { ExternalLink, Pencil, Ticket } from "lucide-react";
 import { buildGoogleMapsUrl, resolveContactDisplay } from "@agenda/domain";
 import { ContactLinks } from "@/components/contact/ContactLinks";
 import { EventActions } from "@/components/events/EventActions";
+import { PlanActions } from "@/components/social/PlanActions";
+import { profileMediaUrl } from "@/lib/profile-media";
 import { useEventDetailNavigateAway } from "@/components/events/EventDetailDialog";
 import { EventFlyer } from "@/components/events/EventFlyer";
 import { InstagramSource } from "@/components/events/InstagramSource";
@@ -94,17 +96,12 @@ export function EventDetailView({
   const locationForCalendar = mapsQuery || placeLine || undefined;
 
   const priceLabel = event.is_free ? "gratis" : event.price_label;
-  const goingLabel =
-    occurrence.going_count > 0
-      ? occurrence.going_count === 1
-        ? "1 confirmado"
-        : `${occurrence.going_count} confirmados`
-      : null;
-  const metaParts = [placeLine || null, priceLabel, goingLabel].filter(Boolean);
+  const plan=occurrence.social.events[0];
+  const metaParts = [placeLine || null, priceLabel].filter(Boolean);
 
   const images = [event.cover_image_url, ...(event.gallery_urls ?? [])].filter(
     (src): src is string => Boolean(src),
-  );
+  ).map(src=>profileMediaUrl(src));
   const instagramUrl = isInstagramUrl(event.site_url) ? event.site_url : null;
 
   const contact = resolveContactDisplay(
@@ -130,7 +127,7 @@ export function EventDetailView({
         <p className="text-[12.5px] text-accent-300">{whenLabel}</p>
         {curatedFrom ? (
           <p className="text-[11.5px] text-neutral-500">
-            · curado de{" "}
+            · Compartido por{" "}
             <Link href={`/a/${curatedFrom.slug}`} className="hover:text-accent-300">
               @{curatedFrom.slug}
             </Link>
@@ -164,11 +161,26 @@ export function EventDetailView({
           ) : (
             placeLine
           )}
-          {placeLine && (priceLabel || goingLabel) ? " · " : null}
-          {[priceLabel, goingLabel].filter(Boolean).join(" · ")}
+          {placeLine && priceLabel ? " · " : null}
+          {priceLabel}
         </p>
       ) : null}
 
+      {occurrence.cancelled || event.editorial_status==="cancelled" || Date.parse(occurrence.ends_at)<=Date.now() ? (
+        <p role="status" className="text-sm text-accent">
+          {occurrence.cancelled || event.editorial_status==="cancelled"?"Se canceló esta fecha.":"Esta fecha ya pasó."}
+          {author&&<Link className="ml-1 underline" href={`/a/${author.slug}`}>Ver próximos planes</Link>}
+        </p>
+      ) : plan ? (
+        <div className="space-y-2">
+          {plan.reposts.map(post=><p key={post.id} className="break-words text-sm text-ink-muted">
+            <Link className="text-accent" href={`/a/${post.slug}`}>{post.name}</Link>
+            {post.note?`: «${post.note}»`:" compartió este plan"}
+          </p>)}
+          <PlanActions key={`${plan.occurrence_id}-${plan.saved}-${plan.going}`} plan={plan} audience={occurrence.social.audience} showGoing goingCard/>
+        </div>
+      ):null}
+      {event.site_url&&!instagramUrl&&<a className="text-sm text-accent underline" href={event.site_url} rel="noopener noreferrer" target="_blank">Más información</a>}
       {event.tickets_url || event.online_url ? (
         <div className="flex flex-wrap gap-2">
           {event.tickets_url ? (
@@ -222,7 +234,7 @@ export function EventDetailView({
       {contact ? (
         <section>
           <p className="mb-2 text-[12.5px] text-ink">
-            {contact.source === "event" ? "Contacto del evento" : "Contacto del organizador"}
+            {contact.source === "event" ? "Contacto del evento" : "Contacto de quien publicó"}
           </p>
           <ContactLinks
             contact={contact.channels}
@@ -239,10 +251,9 @@ export function EventDetailView({
             <Link href={`/a/${author.slug}`} className="text-neutral-400 hover:text-accent-300">
               {author.display_name}
             </Link>
-            {showCanonicalLink ? null : " · esta página es la canónica de la ocurrencia"}
           </>
         ) : (
-          "esta página es la canónica de la ocurrencia"
+          null
         )}
       </div>
 

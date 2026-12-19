@@ -1,51 +1,23 @@
 import { RsvpInputSchema, type RsvpInput } from "@agenda/domain";
-import { createServiceClient } from "../lib/supabase.js";
-import { enqueueGoogleSyncJob } from "./calendar-sync.js";
+import { createUserClient } from "../lib/supabase.js";
 
-export async function upsertRsvp(userId: string, input: RsvpInput) {
-  const db = createServiceClient();
+export async function upsertRsvp(userId: string, input: RsvpInput, jwt: string) {
+  const db = createUserClient(jwt);
   const parsed = RsvpInputSchema.parse(input);
-
-  const { data: occurrence, error: occError } = await db
-    .from("event_occurrences")
-    .select("id, cancelled")
-    .eq("id", parsed.occurrenceId)
-    .maybeSingle();
-
-  if (occError) throw new Error(occError.message);
-  if (!occurrence) throw new Error("Occurrence not found");
-  if (occurrence.cancelled) throw new Error("Occurrence is cancelled");
+  const { error: actionError } = await db.rpc("set_plan_state", {
+    p_id: parsed.occurrenceId,
+    p_action: parsed.status,
+  });
+  if (actionError) throw Object.assign(new Error(actionError.message), {statusCode: 400});
 
   const { data, error } = await db
     .from("event_rsvps")
-    .upsert(
-      {
-        occurrence_id: parsed.occurrenceId,
-        user_id: userId,
-        status: parsed.status,
-        profile_visible: parsed.profileVisible,
-        ticket_status: parsed.ticketStatus,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "occurrence_id,user_id" },
-    )
     .select("*")
-    .single();
-
-  if (error || !data) throw new Error(error?.message ?? "Failed to upsert RSVP");
-
-  if (parsed.status === "going" || parsed.status === "not_going") {
-    try {
-      await enqueueGoogleSyncJob({
-        userId,
-        rsvpId: String(data.id),
-        occurrenceId: parsed.occurrenceId,
-        status: parsed.status,
-      });
-    } catch (error) {
-      console.error("Google Calendar sync enqueue failed", error);
-    }
-  }
+    .eq("user_id", userId)
+    .eq("occurrence_id", parsed.occurrenceId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
 
   return {
     id: String(data.id),
@@ -58,13 +30,14 @@ export async function upsertRsvp(userId: string, input: RsvpInput) {
   };
 }
 
-export async function listUserRsvps(userId: string) {
-  const db = createServiceClient();
+export async function listUserRsvps(userId: string, jwt: string) {
+  const db = createUserClient(jwt);
 
   const { data, error } = await db
     .from("event_rsvps")
     .select("*, event_occurrences(*, events(id, slug, title, cover_image_url))")
     .eq("user_id", userId)
+    .eq("confirmed_privately", true)
     .order("updated_at", { ascending: false });
 
   if (error) throw new Error(error.message);

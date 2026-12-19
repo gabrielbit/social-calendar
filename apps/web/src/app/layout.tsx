@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { DM_Sans } from "next/font/google";
 import { Nav } from "@/components/layout/Nav";
 import { SectionMemory } from "@/components/layout/SectionMemory";
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
     template: "%s · Agenda Comunidad",
   },
   description:
-    "Agendas públicas composables para promotores, artistas y organizadores de eventos.",
+    "Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
 };
 
@@ -39,7 +40,7 @@ export default function RootLayout({
           className="pointer-events-none fixed inset-x-0 top-0 z-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(155,135,245,0.2),transparent_70%)]"
           aria-hidden
         />
-        <SectionMemory />
+        <Suspense><SectionMemory /></Suspense>
         <Nav />
         <main className="relative pt-[calc(3.5rem+env(safe-area-inset-top))]">{children}</main>
         {modal}

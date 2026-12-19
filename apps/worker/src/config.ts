@@ -3,14 +3,19 @@ import { z } from "zod";
 const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  TOKEN_ENCRYPTION_KEY: z
-    .string()
-    .regex(/^[0-9a-fA-F]{64}$/, "TOKEN_ENCRYPTION_KEY debe ser 32 bytes en hex (64 chars)"),
+  CALENDAR_SYNC_ENABLED: z.string().optional().transform((value) => value === "true"),
+  TOKEN_ENCRYPTION_KEY: z.string().default(""),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  MICROSOFT_CLIENT_ID: z.string().optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().optional(),
+  APP_URL: z.string().url().default("http://localhost:3000"),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(15_000),
   WORKER_BATCH_SIZE: z.coerce.number().int().positive().max(100).default(10),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-});
+}).refine((env) => !env.CALENDAR_SYNC_ENABLED || /^[0-9a-f]{64}$/i.test(env.TOKEN_ENCRYPTION_KEY),
+  "La sincronización requiere TOKEN_ENCRYPTION_KEY de 32 bytes en hex");
 
 export type Env = z.infer<typeof envSchema>;
 

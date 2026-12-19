@@ -1,172 +1,161 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { CreateProfileSchema, ProfileTypeSchema } from "@agenda/domain";
-import { clientApiPost } from "@/lib/api-client";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Container } from "@/components/layout/Container";
+import { clientApiPost } from "@/lib/api-client";
+import { accessPath, completedPath, loginContext } from "@/lib/auth-return";
+import { cancelLogin, consumeLogin, pendingLogin, returnToPage } from "@/lib/social-login";
+import { createClient } from "@/lib/supabase/client";
 
-const PROFILE_TYPES = ProfileTypeSchema.options;
+type Identity = { id: string; displayName: string; slug: string };
+type Follow = { actor: Identity; target: string; name: string; isPrivate: boolean };
 
-const TYPE_LABELS: Record<string, string> = {
-  person: "Persona",
-  band: "Banda",
-  collective: "Colectivo",
-  producer: "Productor/a",
-  venue: "Venue",
-  organization: "Organización",
-};
+async function ensureProfile(userId: string): Promise<Identity> {
+  const { data, error } = await createClient()
+    .from("profiles_public")
+    .select("id, display_name, slug")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) return { id: userId, displayName: data.display_name, slug: data.slug };
+
+  // No hacer públicos el correo, la identidad de Google ni el ID de autenticación.
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const { profile } = await clientApiPost<{ profile: Identity }>("/profiles/onboarding", {
+    displayName: `Persona ${suffix.slice(0, 6)}`,
+    slug: `persona-${suffix}`,
+    allowContact: false,
+  });
+  if (profile.id !== userId) throw new Error("Cambió la cuenta.");
+  return profile;
+}
 
 export default function OnboardingPage() {
-  const router = useRouter();
-  const [displayName, setDisplayName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [profileType, setProfileType] = useState<string>("person");
-  const [birthdayMonth, setBirthdayMonth] = useState("");
-  const [birthdayDay, setBirthdayDay] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  function slugify(value: string) {
-    return value
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-
-    const payload = {
-      displayName,
-      slug: slug || slugify(displayName),
-      profileType,
-      ...(birthdayMonth && birthdayDay
-        ? {
-            birthdayMonth: Number(birthdayMonth),
-            birthdayDay: Number(birthdayDay),
-          }
-        : {}),
-    };
-
-    const parsed = CreateProfileSchema.safeParse(payload);
-    if (!parsed.success) {
-      setError(parsed.error.errors[0]?.message ?? "Datos inválidos");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await clientApiPost("/profiles/onboarding", parsed.data);
-      router.push(`/a/${parsed.data.slug}`);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Error al crear perfil");
-      setLoading(false);
-    }
-  }
-
   return (
-    <Container className="py-10 sm:py-14">
-    <div className="mx-auto max-w-lg">
-      <h1 className="page-title">Configurá tu perfil</h1>
-      <p className="page-lede">
-        Tu agenda pública empieza acá. El cumpleaños es opcional (solo día y mes, nunca el año).
-      </p>
-
-      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
-        <label className="block text-sm">
-          <span className="text-ink-muted">Nombre para mostrar</span>
-          <input
-            required
-            className="input-field mt-1"
-            value={displayName}
-            onChange={(e) => {
-              setDisplayName(e.target.value);
-              if (!slug) setSlug(slugify(e.target.value));
-            }}
-          />
-        </label>
-
-        <label className="block text-sm">
-          <span className="text-ink-muted">Slug (URL)</span>
-          <div className="mt-1 flex items-center gap-1 text-sm text-ink-faint">
-            <span>/a/</span>
-            <input
-              required
-              pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-              className="input-field flex-1"
-              value={slug}
-              onChange={(e) => setSlug(slugify(e.target.value))}
-            />
-          </div>
-        </label>
-
-        <label className="block text-sm">
-          <span className="text-ink-muted">Tipo de perfil</span>
-          <select
-            className="input-field mt-1"
-            value={profileType}
-            onChange={(e) => setProfileType(e.target.value)}
-          >
-            {PROFILE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABELS[t] ?? t}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <fieldset className="text-sm">
-          <legend className="text-ink-muted">Cumpleaños (opcional)</legend>
-          <div className="mt-2 flex gap-3">
-            <label className="flex-1">
-              <span className="sr-only">Mes</span>
-              <select
-                className="input-field"
-                value={birthdayMonth}
-                onChange={(e) => setBirthdayMonth(e.target.value)}
-              >
-                <option value="">Mes</option>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="w-24">
-              <span className="sr-only">Día</span>
-              <select
-                className="input-field"
-                value={birthdayDay}
-                onChange={(e) => setBirthdayDay(e.target.value)}
-              >
-                <option value="">Día</option>
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </fieldset>
-
-        {error && (
-          <p className="text-sm text-red-400" role="alert">
-            {error}
-          </p>
-        )}
-
-        <button type="submit" disabled={loading} className="btn-primary w-full">
-          {loading ? "Creando…" : "Crear perfil"}
-        </button>
-      </form>
-    </div>
+    <Container className="py-16">
+      <div className="mx-auto max-w-md text-center">
+        <Suspense fallback={<p role="status">Preparando tu cuenta…</p>}>
+          <CompleteAccess />
+        </Suspense>
+      </div>
     </Container>
+  );
+}
+
+function CompleteAccess() {
+  const router = useRouter();
+  const { next, flow } = loginContext(useSearchParams());
+  const [follow, setFollow] = useState<Follow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const scroll = useRef(0);
+  const profileReady = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    async function resume() {
+      const context = { next, flow };
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!active) return;
+      if (!user) {
+        window.location.replace(accessPath("/auth/login", context));
+        return;
+      }
+      const actor = await ensureProfile(user.id);
+      if (!active) return;
+      profileReady.current = true;
+      const pending = pendingLogin(context);
+      scroll.current = pending?.scroll ?? 0;
+      if (pending?.intent === "follow") {
+        const { data, error } = await supabase.from("profiles_public")
+          .select("display_name, is_private").eq("id", pending.target).maybeSingle();
+        if (!active) return;
+        if (error || !data || user.id === pending.target) {
+          setError("No se puede seguir este perfil. Volvé para ver las opciones disponibles.");
+          return;
+        }
+        setFollow({ actor, target: pending.target, name: data.display_name, isPrivate: data.is_private });
+        return;
+      }
+
+      let destination = next;
+      if (pending) {
+        const action = await consumeLogin(context, user.id);
+        if (!active) return;
+        if (action?.intent === "save") {
+          const { error } = await supabase.rpc("set_plan_state", { p_id: action.target, p_action: "save" });
+          if (error) {
+            setError("No pudimos guardar el plan. Puede haber terminado o ya no estar disponible.");
+            return;
+          }
+          destination = completedPath(next, "save", action.target);
+        }
+      }
+      if (active) returnToPage(router, destination, scroll.current);
+    }
+    void resume().catch(() => {
+      if (active) setError(profileReady.current
+        ? "No pudimos confirmar la acción. Volvé para comprobar el estado."
+        : "No pudimos preparar tu cuenta. Probá de nuevo.");
+    });
+    return () => { active = false; };
+  }, [next, flow, router, attempt]);
+
+  async function confirmFollow() {
+    if (!follow || busy) return;
+    setBusy(true);
+    try {
+      const { data: { user } } = await createClient().auth.getUser();
+      const action = user?.id === follow.actor.id ? await consumeLogin({ next, flow }, user.id) : null;
+      if (action?.intent !== "follow" || action.target !== follow.target) {
+        setError("El acceso cambió o venció. Volvé al perfil para confirmar de nuevo.");
+        return;
+      }
+      const result = await clientApiPost<{ status: string }>(`/community/follow/${action.target}`, {});
+      if (result.status !== "following" && result.status !== "pending") throw new Error("Sin confirmar");
+      const destination = completedPath(next, "follow", action.target, result.status === "pending");
+      returnToPage(router, destination, scroll.current);
+    } catch {
+      setError("No pudimos confirmar el seguimiento. Volvé al perfil para revisar el estado.");
+    }
+  }
+
+  if (!error && !follow) return <p role="status">Preparando tu cuenta…</p>;
+  return (
+    <>
+      {error ? (
+        <>
+          <p role="alert" className="page-lede">{error}</p>
+          {!profileReady.current && (
+            <button className="btn-primary mt-5" onClick={() => {
+              setError(null);
+              setAttempt(attempt + 1);
+            }}>Reintentar</button>
+          )}
+        </>
+      ) : follow && (
+        <>
+          <h1 className="page-title break-words">
+            {follow.isPrivate ? "¿Solicitar seguir" : "¿Seguir"} a {follow.name}?
+          </h1>
+          <p className="page-lede break-words">
+            Te verá como <strong>{follow.actor.displayName}</strong> (@{follow.actor.slug}).
+            {follow.isPrivate && " Vas a ver sus planes cuando acepte tu solicitud."}
+          </p>
+          <button className="btn-primary mt-6" disabled={busy} onClick={confirmFollow}>
+            {busy ? "Confirmando…" : follow.isPrivate ? "Enviar solicitud" : "Seguir"}
+          </button>
+        </>
+      )}
+      <div className="mt-5">
+        <button className="text-sm text-ink-muted" disabled={busy && !error} onClick={() => {
+          cancelLogin({ next, flow });
+          returnToPage(router, next, scroll.current);
+        }}>{error ? "Volver" : "Ahora no"}</button>
+      </div>
+    </>
   );
 }

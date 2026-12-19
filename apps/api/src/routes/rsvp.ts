@@ -7,7 +7,7 @@ const rsvpRoutes: FastifyPluginAsync = async (app) => {
   app.put("/rsvp", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
       const body = RsvpInputSchema.parse(request.body);
-      const rsvp = await upsertRsvp(request.user.id, body);
+      const rsvp = await upsertRsvp(request.user.id, body, request.jwt);
       return { rsvp };
     } catch (error) {
       return handleRouteError(reply, error);
@@ -16,7 +16,7 @@ const rsvpRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/rsvp/me", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
-      const rsvps = await listUserRsvps(request.user.id);
+      const rsvps = await listUserRsvps(request.user.id, request.jwt);
       return { rsvps };
     } catch (error) {
       return handleRouteError(reply, error);

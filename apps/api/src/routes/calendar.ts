@@ -1,60 +1,40 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { env } from "../config.js";
 import { handleRouteError } from "../lib/route-errors.js";
 import {
-  buildGoogleOAuthStartUrl,
-  exchangeGoogleAuthCode,
-  saveGoogleConnection,
+  calendarStatus, disconnectCalendar, dismissOffer, finishCalendar, providers, startCalendar,
 } from "../services/calendar-sync.js";
 
+const params = z.object({ provider: z.enum(providers) });
+const context = z.object({ occurrenceId: z.string().uuid().optional() });
+const callback = z.object({
+  state: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  code: z.string().min(1).max(8192).optional(),
+});
+
 const calendarRoutes: FastifyPluginAsync = async (app) => {
-  app.get("/calendar/google/connect", { preHandler: [app.authenticate] }, async (request, reply) => {
-    try {
-      const url = buildGoogleOAuthStartUrl(request.user.id);
-      return { url };
-    } catch (error) {
-      return handleRouteError(reply, error);
-    }
+  app.addHook("preHandler", app.authenticate);
+  app.addHook("onRequest", async (_, reply) => { reply.header("Cache-Control", "no-store"); });
+  app.setErrorHandler((error, _, reply) => handleRouteError(reply, error));
+
+  app.get("/calendar/status", async (req) =>
+    calendarStatus(req.user.id, context.parse(req.query).occurrenceId));
+
+  app.post("/calendar/dismiss", async (req) => dismissOffer(req.user.id));
+
+  app.post("/calendar/:provider/connect", async (req) => {
+    const { email, occurrenceId } = context.extend({ email: z.string().trim().email().max(254) }).parse(req.body);
+    return startCalendar(req.user.id, params.parse(req.params).provider, email, occurrenceId);
   });
 
-  app.post("/calendar/google/callback", { preHandler: [app.authenticate] }, async (request, reply) => {
-    try {
-      const body = z.object({ code: z.string().min(1) }).parse(request.body);
-      const redirectUri = `${env.APP_URL}/auth/google-calendar/callback`;
-
-      const connection = await exchangeGoogleAuthCode(request.user.id, body.code, redirectUri);
-      return reply.code(200).send({ connection });
-    } catch (error) {
-      return handleRouteError(reply, error);
-    }
+  app.post("/calendar/:provider/callback", async (req) => {
+    const { state, code } = callback.parse(req.body);
+    return finishCalendar(req.user.id, params.parse(req.params).provider, state, code);
   });
 
-  app.post("/calendar/google/tokens", { preHandler: [app.authenticate] }, async (request, reply) => {
-    try {
-      const body = z
-        .object({
-          accessToken: z.string().min(1),
-          refreshToken: z.string().optional(),
-          expiresAt: z.number().optional(),
-          externalCalendarId: z.string().optional(),
-        })
-        .parse(request.body);
-
-      const connection = await saveGoogleConnection(
-        request.user.id,
-        {
-          accessToken: body.accessToken,
-          refreshToken: body.refreshToken,
-          expiresAt: body.expiresAt,
-        },
-        body.externalCalendarId,
-      );
-
-      return reply.code(201).send({ connection });
-    } catch (error) {
-      return handleRouteError(reply, error);
-    }
+  app.post("/calendar/:provider/disconnect", async (req) => {
+    const { cleanup } = z.object({ cleanup: z.boolean() }).parse(req.body);
+    return disconnectCalendar(req.user.id, params.parse(req.params).provider, cleanup);
   });
 };
 

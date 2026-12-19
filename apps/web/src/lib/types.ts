@@ -1,4 +1,5 @@
 import type { ProfileType, LocationMode, EventVisibility } from "@agenda/domain";
+import type { SocialData } from "./social";
 
 export type ProfilePublic = {
   id: string;
@@ -92,7 +93,7 @@ export type OccurrenceDetail = {
   all_day: boolean;
   timezone: string;
   cancelled: boolean;
-  going_count: number;
+  social: SocialData;
   event: EventDetail;
 };
 

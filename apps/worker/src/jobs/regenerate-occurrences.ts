@@ -46,24 +46,15 @@ export async function regenerateOccurrences(eventId: string): Promise<number> {
 
   const { data: event, error: eventError } = await supabase
     .from("events")
-    .select("id, starts_at, ends_at, all_day, timezone, rrule, deleted_at")
+    .select("id, starts_at, ends_at, all_day, timezone, rrule, deleted_at, editorial_status, updated_at")
     .eq("id", eventId)
     .maybeSingle();
 
   if (eventError) throw new Error(eventError.message);
-  if (!event || event.deleted_at) {
-    log("warn", "Evento no encontrado o eliminado; omitiendo regeneración", { eventId });
+  if (!event || event.deleted_at || event.editorial_status === "cancelled") {
+    log("warn", "Evento no disponible; omitiendo regeneración", { eventId });
     return 0;
   }
-
-  const { error: deleteError } = await supabase
-    .from("event_occurrences")
-    .delete()
-    .eq("event_id", eventId)
-    .eq("is_exception", false)
-    .gte("starts_at", nowIso);
-
-  if (deleteError) throw new Error(deleteError.message);
 
   const horizonEnd = horizonEndFrom();
   const seeds = expandRrule({
@@ -81,12 +72,16 @@ export async function regenerateOccurrences(eventId: string): Promise<number> {
     return 0;
   }
 
-  const { error: insertError } = await supabase
-    .from("event_occurrences")
-    .upsert(rows, { onConflict: "event_id,starts_at", ignoreDuplicates: true });
+  // The RPC checks the event version under lock. Without a patch it only
+  // fills missing slots, respecting moved exceptions and cancelled dates.
+  const { data, error: insertError } = await supabase.rpc("save_event_schedule", {
+    p_event_id: eventId,
+    p_version: event.updated_at,
+    p_rows: rows,
+  });
 
   if (insertError) throw new Error(insertError.message);
 
-  log("info", "Ocurrencias regeneradas", { eventId, count: rows.length });
-  return rows.length;
+  log("info", "Ocurrencias agregadas", { eventId, count: data.inserted });
+  return data.inserted;
 }

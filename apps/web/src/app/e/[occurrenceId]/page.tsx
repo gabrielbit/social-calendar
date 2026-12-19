@@ -3,6 +3,7 @@ import { EventDetailView } from "@/components/events/EventDetailView";
 import { Container } from "@/components/layout/Container";
 import { getOccurrenceDetail } from "@/lib/queries";
 import { appUrl } from "@/lib/dates";
+import { profileMediaUrl } from "@/lib/profile-media";
 import { createClient } from "@/lib/supabase/server";
 import { safeReturnPath } from "@/lib/return-to";
 import type { Metadata } from "next";
@@ -28,14 +29,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: canonical,
       type: "website",
       locale: "es_AR",
-      ...(event.cover_image_url ? { images: [{ url: event.cover_image_url }] } : {}),
+      ...(event.cover_image_url ? { images: [{ url: profileMediaUrl(event.cover_image_url) }] } : {}),
     },
   };
 }
 
 function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurrenceDetail>>>) {
   const { event } = occurrence;
-  if (event.location_mode === "online") return null;
+  if (event.location_mode === "online" || !occurrence.social.events[0]?.distributable) return null;
 
   const locationParts = [
     event.venue?.name,
@@ -56,7 +57,7 @@ function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurr
         : "https://schema.org/OfflineEventAttendanceMode",
     eventStatus: "https://schema.org/EventScheduled",
     description: event.description_html?.replace(/<[^>]+>/g, " "),
-    image: event.cover_image_url ?? undefined,
+    image: profileMediaUrl(event.cover_image_url) ?? undefined,
     url: appUrl(`/e/${occurrence.id}`),
     ...(locationParts.length > 0
       ? {
@@ -67,13 +68,6 @@ function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurr
           },
         }
       : {}),
-    organizer: event.author
-      ? {
-          "@type": "Organization",
-          name: event.author.display_name,
-          url: appUrl(`/a/${event.author.slug}`),
-        }
-      : undefined,
     offers: event.is_free
       ? { "@type": "Offer", price: "0", priceCurrency: "ARS", availability: "https://schema.org/InStock" }
       : event.price_label
@@ -86,7 +80,7 @@ export default async function CanonicalEventPage({ params, searchParams }: Props
   const { occurrenceId } = await params;
   const { volver } = await searchParams;
   const occurrence = await getOccurrenceDetail(occurrenceId);
-  if (!occurrence || occurrence.cancelled) notFound();
+  if (!occurrence) notFound();
 
   const supabase = await createClient();
   const {
@@ -100,7 +94,7 @@ export default async function CanonicalEventPage({ params, searchParams }: Props
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g,"\\u003c") }}
         />
       )}
       <Container className="py-10 sm:py-14">
