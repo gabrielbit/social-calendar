@@ -29,7 +29,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
     const others=posts.filter(post=>post!==first);
     const recent=since&&Date.parse(plan.published_at)>since;
     const reshared=since&&!recent&&posts[0]&&Date.parse(posts[0].shared_at)>since;
-    const repeat=recurrenceLabel(plan.rrule,new Intl.DateTimeFormat("es",{weekday:"long",timeZone:event.timezone}).format(new Date(event.starts_at)));
+    const repeat=recurrenceLabel(plan.rrule,new Intl.DateTimeFormat("es",{weekday:"long",timeZone:event.timezone}).format(new Date(event.starts_at)),event.timezone);
     return <article className="flex min-w-0 gap-3 border-b border-border py-4 last:border-none sm:gap-5">
       <Link href={link} className="relative aspect-[4/5] w-32 shrink-0 self-start overflow-hidden rounded-2xl bg-accent-soft sm:w-56" aria-label={event.title}>
         {event.cover_image_url?<Image src={profileMediaUrl(event.cover_image_url)} alt="" fill unoptimized sizes="(max-width: 640px) 128px, 224px" className="object-cover"/>:

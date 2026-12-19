@@ -86,12 +86,82 @@ function addByFreq(date: Date, freq: string, interval: number): Date {
   return d;
 }
 
+export type RecurrenceFreq = "DAILY" | "WEEKLY" | "MONTHLY";
+
+export type ParsedRrule = {
+  freq: RecurrenceFreq | null;
+  interval: number;
+  count: number | null;
+  until: string | null;
+  byday: string | null;
+};
+
+export function parseRruleParts(rrule: string | null | undefined): ParsedRrule {
+  if (!rrule) return { freq: null, interval: 1, count: null, until: null, byday: null };
+  const freqRaw = /FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule)?.[1]?.toUpperCase();
+  const freq = freqRaw === "DAILY" || freqRaw === "WEEKLY" || freqRaw === "MONTHLY" ? freqRaw : null;
+  const interval = Math.max(1, Number(/INTERVAL=(\d+)/i.exec(rrule)?.[1] ?? 1));
+  const countRaw = Number(/COUNT=(\d+)/i.exec(rrule)?.[1] ?? 0);
+  const until = /UNTIL=(\d{8}(?:T\d{6}Z)?)/i.exec(rrule)?.[1] ?? null;
+  const byday = /BYDAY=([A-Z0-9,+-]+)/i.exec(rrule)?.[1]?.toUpperCase() ?? null;
+  return {
+    freq,
+    interval,
+    count: countRaw > 0 ? countRaw : null,
+    until,
+    byday,
+  };
+}
+
+export function toIcsUntil(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+export function buildRrule(parts: {
+  freq: RecurrenceFreq;
+  interval?: number;
+  count?: number | null;
+  until?: string | null;
+  byday?: string | null;
+}): string {
+  const chunks = [`FREQ=${parts.freq}`];
+  const interval = Math.max(1, parts.interval ?? 1);
+  if (interval > 1) chunks.push(`INTERVAL=${interval}`);
+  if (parts.freq === "WEEKLY" && parts.byday) chunks.push(`BYDAY=${parts.byday}`);
+  if (parts.count && parts.count > 0) chunks.push(`COUNT=${parts.count}`);
+  else if (parts.until) chunks.push(`UNTIL=${parts.until}`);
+  return chunks.join(";");
+}
+
+export function endRecurrenceAt(rrule: string, until: Date): string {
+  const parts = parseRruleParts(rrule);
+  if (!parts.freq) return rrule;
+  return buildRrule({
+    freq: parts.freq,
+    interval: parts.interval,
+    byday: parts.byday,
+    until: toIcsUntil(until),
+  });
+}
+
+export function untilDateValue(until: string | null | undefined, timezone = DEFAULT_TIMEZONE): string {
+  if (!until) return "";
+  const parsed = parseIcsDate(until);
+  if (!parsed) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(parsed);
+}
+
 function parseIcsDate(value: string): Date | null {
   if (/^\d{8}$/.test(value)) {
     const y = Number(value.slice(0, 4));
     const m = Number(value.slice(4, 6)) - 1;
     const d = Number(value.slice(6, 8));
-    return new Date(Date.UTC(y, m, d));
+    return new Date(Date.UTC(y, m, d, 23, 59, 59));
   }
   if (/^\d{8}T\d{6}Z$/.test(value)) {
     const y = Number(value.slice(0, 4));
@@ -121,24 +191,44 @@ function joinDays(days: string[]) {
   return `${days.slice(0, -1).join(", ")} y ${days.at(-1)}`;
 }
 
-export function recurrenceLabel(rrule: string | null | undefined, weekday?: string | null): string | null {
+export function recurrenceLabel(
+  rrule: string | null | undefined,
+  weekday?: string | null,
+  timezone = DEFAULT_TIMEZONE,
+): string | null {
   if (!rrule) return null;
   const freq = /FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule)?.[1]?.toUpperCase();
   const interval = Math.max(1, Number(/INTERVAL=(\d+)/i.exec(rrule)?.[1] ?? 1));
-  if (freq === "DAILY") return interval === 1 ? "Todos los días" : `Cada ${interval} días`;
-  if (freq === "WEEKLY") {
+  let label = "Se repite";
+  if (freq === "DAILY") label = interval === 1 ? "Todos los días" : `Cada ${interval} días`;
+  else if (freq === "WEEKLY") {
     const byday = /BYDAY=([A-Z0-9,+-]+)/i.exec(rrule)?.[1]?.toUpperCase().split(",")
       .map((day) => WEEKDAYS[day.replace(/^[+-]?\d+/, "")]).filter((day): day is string => Boolean(day));
     const fromWeekday = weekday?.replace(/sábado$/i, "sábados").replace(/domingo$/i, "domingos");
     const days = byday && byday.length > 1 ? byday : fromWeekday ? [fromWeekday] : byday?.length ? byday : [];
     if (days.length) {
       const list = joinDays(days);
-      return interval === 1 ? `Todos los ${list}` : `Cada ${interval} semanas, los ${list}`;
+      label = interval === 1 ? `Todos los ${list}` : `Cada ${interval} semanas, los ${list}`;
+    } else {
+      label = interval === 1 ? "Cada semana" : `Cada ${interval} semanas`;
     }
-    return interval === 1 ? "Cada semana" : `Cada ${interval} semanas`;
+  } else if (freq === "MONTHLY") {
+    label = interval === 1 ? "Cada mes" : `Cada ${interval} meses`;
   }
-  if (freq === "MONTHLY") return interval === 1 ? "Cada mes" : `Cada ${interval} meses`;
-  return "Se repite";
+
+  const parts = parseRruleParts(rrule);
+  if (parts.count) return `${label} · ${parts.count} ${parts.count === 1 ? "fecha" : "fechas"}`;
+  if (parts.until) {
+    const parsed = parseIcsDate(parts.until);
+    if (!parsed) return label;
+    const untilLabel = new Intl.DateTimeFormat("es", {
+      day: "numeric",
+      month: "long",
+      timeZone: timezone,
+    }).format(parsed);
+    return `${label} · hasta el ${untilLabel}`;
+  }
+  return label;
 }
 
 export function slugify(input: string): string {

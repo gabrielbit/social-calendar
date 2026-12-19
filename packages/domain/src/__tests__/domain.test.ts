@@ -47,6 +47,20 @@ describe("recurrence", () => {
     expect(occ[0]!.startsAt.toISOString()).toBe(startsAt.toISOString());
   });
 
+  it("stops a series by count or end date", () => {
+    const startsAt = new Date("2026-09-21T15:00:00Z");
+    const endsAt = new Date("2026-09-21T16:00:00Z");
+    const horizonEnd = new Date("2026-12-01T00:00:00Z");
+    expect(
+      expandRrule({ startsAt, endsAt, rrule: "FREQ=WEEKLY;COUNT=3", horizonEnd }).map((row) =>
+        row.startsAt.toISOString(),
+      ),
+    ).toEqual(["2026-09-21T15:00:00.000Z", "2026-09-28T15:00:00.000Z", "2026-10-05T15:00:00.000Z"]);
+    expect(
+      expandRrule({ startsAt, endsAt, rrule: "FREQ=WEEKLY;UNTIL=20261005", horizonEnd }),
+    ).toHaveLength(3);
+  });
+
   it("labels simple recurrence rules", () => {
     expect(recurrenceLabel("FREQ=WEEKLY")).toBe("Cada semana");
     expect(recurrenceLabel("FREQ=WEEKLY;INTERVAL=2")).toBe("Cada 2 semanas");
@@ -55,6 +69,8 @@ describe("recurrence", () => {
     expect(recurrenceLabel("FREQ=WEEKLY;BYDAY=TH", "lunes")).toBe("Todos los lunes");
     expect(recurrenceLabel("FREQ=WEEKLY", "viernes")).toBe("Todos los viernes");
     expect(recurrenceLabel("FREQ=DAILY")).toBe("Todos los días");
+    expect(recurrenceLabel("FREQ=WEEKLY;COUNT=8")).toBe("Cada semana · 8 fechas");
+    expect(recurrenceLabel("FREQ=WEEKLY;UNTIL=20261226T235959Z")).toBe("Cada semana · hasta el 26 de diciembre");
     expect(recurrenceLabel(null)).toBeNull();
   });
 
