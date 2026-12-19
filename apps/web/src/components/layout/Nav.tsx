@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
@@ -49,7 +50,9 @@ export async function Nav() {
         </Link>
 
         <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:gap-2">
-          <NavLinks profile={profile} />
+          <Suspense>
+            <NavLinks profile={profile} wallOnHome={Boolean(user)} />
+          </Suspense>
           {user ? (
             <>
               <AccountMenu name={name} avatarUrl={googleAvatarUrl(user)} />

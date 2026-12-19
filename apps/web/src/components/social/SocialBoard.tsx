@@ -81,7 +81,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const empty=<div className="card space-y-3 text-sm text-ink-muted">
     <p>{!layers.length&&calendar?"Activá una agenda para ver sus planes.":mine?"No tenés guardados para estas fechas. Tocá el corazón en un plan para encontrarlo acá.":going?"Cuando marques «Voy», vas a encontrar tus planes confirmados acá.":"No encontramos planes para estas fechas."}</p>
     <div className="flex flex-wrap gap-2">
-      {calendar&&<Link href="/" className="btn-primary">Ver el Muro</Link>}
+      {calendar&&<Link href={audience.id?"/":"/?muro=1"} className="btn-primary">Ver el Muro</Link>}
       {range!=="todo"&&<Link className="btn-secondary" href={url({rango:range==="semana"?"proxima":"todo",fecha:null})}>
         {range==="semana"?"Próxima semana":"Ver más fechas"}</Link>}
       {location&&<button className="pill" onClick={()=>{store(locationKey,"");setLocation("")}}>Todas las zonas</button>}

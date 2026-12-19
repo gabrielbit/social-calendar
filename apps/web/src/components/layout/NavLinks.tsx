@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 
-export function NavLinks({profile}:{profile:string}) {
+export function NavLinks({profile,wallOnHome}:{profile:string;wallOnHome:boolean}) {
   const path=usePathname();
+  const params=useSearchParams();
+  const wallHref=wallOnHome?"/":"/?muro=1";
+  const onWall=path==="/"&&(wallOnHome||params.get("muro")==="1"||params.has("fecha"));
   return <nav className="flex items-center gap-0.5 sm:gap-3" aria-label="Principal">
     {[
-      {label:"Muro",href:"/",active:path==="/"||path==="/explorar"},
+      {label:"Muro",href:wallHref,active:onWall||path==="/explorar"},
       {label:"Calendario",href:"/mi-agenda",active:path==="/mi-agenda"},
       {label:"Perfil",href:profile,active:path===profile},
     ].map(({label,href,active})=>
