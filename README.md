@@ -117,6 +117,7 @@ Ver `SPEC.md` para el detalle completo.
 ## Documentación
 
 - [SPEC.md](./SPEC.md) — visión y features
+- [docs/MCP.md](./docs/MCP.md) — agentes vía MCP y OAuth
 - [docs/adr/](./docs/adr/) — decisiones de arquitectura
 - [docs/contracts/api.md](./docs/contracts/api.md) — contrato REST
 

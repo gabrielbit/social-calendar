@@ -55,7 +55,7 @@ export async function Nav() {
           </Suspense>
           {user ? (
             <>
-              <AccountMenu name={name} avatarUrl={googleAvatarUrl(user)} />
+              <AccountMenu name={name} avatarUrl={googleAvatarUrl(user)} profilePath={profile} />
             </>
           ) : (
             <Link href="/auth/login" className="btn-secondary px-3 py-1.5 text-sm">

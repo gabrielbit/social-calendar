@@ -8,6 +8,7 @@ import { isAutoProfileSlug } from "@agenda/domain";
 import { ShareBar } from "@/components/agenda/ShareBar";
 import { SocialProfile } from "@/components/social/SocialProfile";
 import { Container } from "@/components/layout/Container";
+import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { publicExport, readProfile, relationships } from "@/lib/profile-queries";
 import { profileTypeLabel } from "@/lib/labels";
@@ -23,14 +24,33 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { agendaSlug } = await params;
   const profile = await readProfile(agendaSlug);
   if (!profile) return { title: "Agenda no encontrada" };
+  const canonical = appUrl(`/a/${agendaSlug}`);
   if (profile.is_private) return {
     title: profile.display_name,
     description: "Perfil privado. Solicitá seguirlo para ver sus planes.",
     robots: { index: false, follow: false },
+    alternates: { canonical },
+    openGraph: {
+      title: profile.display_name,
+      description: "Perfil privado. Solicitá seguirlo para ver sus planes.",
+      url: canonical,
+      type: "profile",
+      locale: "es_AR",
+    },
   };
+  const description = profile.bio ?? `Planes que comparte ${profile.display_name}`;
   return {
     title: profile.display_name,
-    description: profile.bio ?? `Agenda pública de ${profile.display_name}`,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      title: profile.display_name,
+      description,
+      url: canonical,
+      type: "profile",
+      locale: "es_AR",
+      ...(profile.avatar_url ? { images: [{ url: profileMediaUrl(profile.avatar_url) }] } : {}),
+    },
   };
 }
 
@@ -95,9 +115,14 @@ export default async function AgendaPage({ params }: Props) {
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {isOwn ? (
-            <Link href="/settings" className="btn-secondary">
-              Editar perfil
-            </Link>
+            <>
+              <Link href="/settings" className="btn-secondary">
+                Editar perfil
+              </Link>
+              <Link href="/agentes" className="btn-secondary">
+                Llevá la agenda a tu agente
+              </Link>
+            </>
           ) : (
             <FollowButton
               profileId={profile.id}
@@ -109,8 +134,25 @@ export default async function AgendaPage({ params }: Props) {
               loggedIn={Boolean(user)}
             />
           )}
-          <ShareBar title={profile.display_name} path={`/a/${agendaSlug}`} events={events} />
+          <ShareBar
+            title={profile.display_name}
+            path={`/a/${agendaSlug}`}
+            events={events}
+            label={isOwn ? "Compartir mi perfil" : "Compartir"}
+            primary={isOwn}
+          />
         </div>
+        {isOwn ? (
+          <p className="mt-3 max-w-xl text-sm text-ink-muted">
+            Este enlace abre una muestra de tu perfil para que te sigan. Si es privado, solo se ven tu nombre y datos básicos.
+          </p>
+        ) : readable ? (
+          <p className="mt-3 max-w-xl text-sm text-ink-muted">
+            {following.has(profile.id)
+              ? "Ya seguís este perfil. Sus planes también aparecen en Lo último."
+              : "Seguí este perfil para ver sus planes en Lo último."}
+          </p>
+        ) : null}
         {isOwn && isAutoProfileSlug(profile.slug) ? (
           <IdentitySetup
             displayName={profile.display_name}
