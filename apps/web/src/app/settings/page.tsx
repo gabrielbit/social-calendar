@@ -13,13 +13,15 @@ export default async function SettingsPage() {
 
   if (!user) redirect("/auth/login?next=/settings");
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
       "display_name, slug, bio, birthday_month, birthday_day, birthday_visibility, public_location, instagram_handle, whatsapp_phone, contact_email, allow_contact",
     )
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+  if (profileError) throw new Error("No se pudo cargar tu perfil.");
+  if (!profile) redirect("/onboarding?next=/settings");
 
   const { data: prefs } = await supabase
     .from("user_preferences")

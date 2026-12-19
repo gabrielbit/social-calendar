@@ -2,8 +2,16 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { LogOut, Save } from "lucide-react";
-import { BirthdayVisibilitySchema, type AgentProvider } from "@agenda/domain";
+import {
+  BirthdayVisibilitySchema,
+  isAutoProfileSlug,
+  profileSlugFromHandle,
+  SlugSchema,
+  suggestedProfileSlug,
+  type AgentProvider,
+} from "@agenda/domain";
 import { clientApiPatch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { CalendarSettings } from "@/components/settings/CalendarOffer";
@@ -51,7 +59,16 @@ export function SettingsForm({
   prefs,
   agentEnabled = false,
 }: SettingsFormProps) {
+  const router = useRouter();
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
+  const [username, setUsername] = useState(
+    suggestedProfileSlug({
+      instagram: profile?.instagram_handle,
+      displayName: profile?.display_name,
+      currentSlug: profile?.slug,
+    }) || profile?.slug || "",
+  );
+  const [usernameTouched, setUsernameTouched] = useState(Boolean(profile?.slug && !isAutoProfileSlug(profile.slug)));
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [publicLocation, setPublicLocation] = useState(profile?.public_location ?? "");
   const [allowContact, setAllowContact] = useState(profile?.allow_contact ?? true);
@@ -90,14 +107,20 @@ export function SettingsForm({
 
     startTransition(async () => {
       try {
+        const nextSlug = profileSlugFromHandle(username);
+        if (!nextSlug || !SlugSchema.safeParse(nextSlug).success) {
+          throw new Error("El usuario puede tener letras, números y guiones.");
+        }
+        const wantsContact = allowContact || Boolean(instagramHandle || whatsappPhone || contactEmail);
         await clientApiPatch("/profiles/me", {
           displayName,
-          bio: bio || undefined,
-          publicLocation: publicLocation || undefined,
+          slug: nextSlug,
+          bio: bio || null,
+          publicLocation: publicLocation || null,
           birthdayMonth: birthdayMonth ? Number(birthdayMonth) : null,
           birthdayDay: birthdayDay ? Number(birthdayDay) : null,
           birthdayVisibility,
-          allowContact,
+          allowContact: wantsContact,
           instagramHandle: instagramHandle || null,
           whatsappPhone: whatsappPhone || null,
           contactEmail: contactEmail || null,
@@ -108,7 +131,10 @@ export function SettingsForm({
           notifyBirthdays,
           ...(agentEnabled ? { agentProvider } : {}),
         });
+        setAllowContact(wantsContact);
+        setUsername(nextSlug);
         setMessage("Cambios guardados");
+        router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al guardar");
       }
@@ -131,8 +157,37 @@ export function SettingsForm({
         <input
           className="input-field mt-1"
           value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
+          onChange={(e) => {
+            setDisplayName(e.target.value);
+            if (!usernameTouched) {
+              setUsername(
+                suggestedProfileSlug({
+                  instagram: instagramHandle,
+                  displayName: e.target.value,
+                  currentSlug: profile?.slug,
+                }),
+              );
+            }
+          }}
         />
+      </label>
+
+      <label className="block text-sm">
+        <span className="text-ink-muted">Usuario</span>
+        <input
+          className="input-field mt-1"
+          value={username}
+          onChange={(e) => {
+            setUsernameTouched(true);
+            setUsername(e.target.value);
+          }}
+          placeholder="tu-usuario"
+          autoComplete="username"
+          spellCheck={false}
+        />
+        <span className="mt-1 block text-xs text-ink-faint">
+          Letras, números y guiones. Si completás Instagram, lo sugerimos como usuario.
+        </span>
       </label>
 
       <label className="block text-sm">
@@ -174,10 +229,22 @@ export function SettingsForm({
           <input
             className="input-field mt-1"
             value={instagramHandle}
-            onChange={(e) => setInstagramHandle(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setInstagramHandle(value);
+              if (value.trim()) setAllowContact(true);
+              if (!usernameTouched) {
+                setUsername(
+                  suggestedProfileSlug({
+                    instagram: value,
+                    displayName,
+                    currentSlug: profile?.slug,
+                  }),
+                );
+              }
+            }}
             placeholder="@usuario"
             autoComplete="off"
-            disabled={!allowContact}
           />
         </label>
         <label className="block">
@@ -185,11 +252,13 @@ export function SettingsForm({
           <input
             className="input-field mt-1"
             value={whatsappPhone}
-            onChange={(e) => setWhatsappPhone(e.target.value)}
+            onChange={(e) => {
+              setWhatsappPhone(e.target.value);
+              if (e.target.value.trim()) setAllowContact(true);
+            }}
             placeholder="+54 9 11 1234-5678"
             inputMode="tel"
             autoComplete="tel"
-            disabled={!allowContact}
           />
         </label>
         <label className="block">
@@ -198,10 +267,12 @@ export function SettingsForm({
             type="email"
             className="input-field mt-1"
             value={contactEmail}
-            onChange={(e) => setContactEmail(e.target.value)}
+            onChange={(e) => {
+              setContactEmail(e.target.value);
+              if (e.target.value.trim()) setAllowContact(true);
+            }}
             placeholder="hola@ejemplo.com"
             autoComplete="email"
-            disabled={!allowContact}
           />
         </label>
       </fieldset>

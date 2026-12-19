@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeHtml } from "../sanitize.js";
-import { expandRrule, resolveBirthdayDate, isLeapYear } from "../recurrence.js";
+import { expandRrule, recurrenceLabel, resolveBirthdayDate, isLeapYear } from "../recurrence.js";
 import { buildGoogleCalendarUrl, buildIcs, buildWhatsAppShareUrl } from "../calendar-links.js";
 import {
   buildInstagramProfileUrl,
@@ -12,6 +12,7 @@ import {
   normalizeWhatsAppPhone,
   resolveContactDisplay,
 } from "../contact.js";
+import { isAutoProfileSlug, profileSlugFromHandle, suggestedProfileSlug } from "../profile.js";
 import { buildGoogleMapsUrl } from "../maps.js";
 import { parseIcs, parseFlyerText } from "../ingest.js";
 
@@ -44,6 +45,17 @@ describe("recurrence", () => {
     });
     expect(occ.length).toBeGreaterThanOrEqual(4);
     expect(occ[0]!.startsAt.toISOString()).toBe(startsAt.toISOString());
+  });
+
+  it("labels simple recurrence rules", () => {
+    expect(recurrenceLabel("FREQ=WEEKLY")).toBe("Cada semana");
+    expect(recurrenceLabel("FREQ=WEEKLY;INTERVAL=2")).toBe("Cada 2 semanas");
+    expect(recurrenceLabel("FREQ=WEEKLY;BYDAY=MO")).toBe("Todos los lunes");
+    expect(recurrenceLabel("FREQ=WEEKLY;BYDAY=TU,TH")).toBe("Todos los martes y jueves");
+    expect(recurrenceLabel("FREQ=WEEKLY;BYDAY=TH", "lunes")).toBe("Todos los lunes");
+    expect(recurrenceLabel("FREQ=WEEKLY", "viernes")).toBe("Todos los viernes");
+    expect(recurrenceLabel("FREQ=DAILY")).toBe("Todos los días");
+    expect(recurrenceLabel(null)).toBeNull();
   });
 
   it("resolves feb 29 on non-leap years", () => {
@@ -109,6 +121,16 @@ describe("contact channels", () => {
     expect(normalizeContactEmail(" Ana@Example.com ")).toBe("ana@example.com");
     expect(hasPublicContact({ allowContact: false, instagram: "x", whatsapp: null, email: null })).toBe(false);
     expect(hasPublicContact({ allowContact: true, instagram: "x", whatsapp: null, email: null })).toBe(true);
+  });
+
+  it("builds a profile username from instagram or a display name", () => {
+    expect(isAutoProfileSlug("persona-5be4746c4333")).toBe(true);
+    expect(isAutoProfileSlug("gm")).toBe(false);
+    expect(profileSlugFromHandle("@Ana.Yoga")).toBe("ana-yoga");
+    expect(profileSlugFromHandle("https://instagram.com/ana.yoga/")).toBe("ana-yoga");
+    expect(suggestedProfileSlug({ instagram: "@gabi.marin", displayName: "Gabi Marin" })).toBe("gabi-marin");
+    expect(suggestedProfileSlug({ displayName: "Gabi Marin", currentSlug: "persona-5be4746c4333" })).toBe("gabi-marin");
+    expect(suggestedProfileSlug({ instagram: "@gabi.marin", currentSlug: "gabi-comunidad" })).toBe("gabi-comunidad");
   });
 
   it("never mixes event contact with organizer contact", () => {

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, Heart, Repeat2, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Heart, Repeat2, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { socialLoginUrl } from "@/lib/social-login";
 import type { Audience, SocialDate } from "@/lib/social";
 import { GroupPicker } from "./Groups";
 import { CalendarOffer } from "@/components/settings/CalendarOffer";
 import { useEventDetailNavigateAway } from "@/components/events/EventDetailDialog";
-import { eventDayKey } from "@/lib/dates";
+import { appUrl, eventDayKey } from "@/lib/dates";
 
 export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
   plan:SocialDate; audience:Audience; showGoing?:boolean; goingCard?:boolean;
@@ -32,6 +32,26 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
   function login(save=false) {
     const href=socialLoginUrl(save?"save":"return",plan.occurrence_id,plan.title);
     if(navigate) navigate(href); else router.push(href);
+  }
+
+  async function sharePlan() {
+    const url=typeof window!=="undefined"?`${window.location.origin}/e/${plan.occurrence_id}`:appUrl(`/e/${plan.occurrence_id}`);
+    try {
+      if(navigator.share){
+        await navigator.share({title:plan.title,url});
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setMessage("Enlace copiado");
+    } catch(error) {
+      if(error instanceof DOMException&&error.name==="AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setMessage("Enlace copiado");
+      } catch {
+        setMessage("No se pudo compartir. Volvé a intentar.");
+      }
+    }
   }
 
   function act(action:"save"|"unsave"|"going"|"not_going"|"repost"|"unrepost", nextNote=note){
@@ -77,6 +97,11 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
           aria-label={reposted?"Quitar repost":"Repostear en mi perfil"} title={reposted?"Quitar repost":"Repostear en mi perfil"}
           onClick={()=>reposted?act("unrepost",""):act("repost","")}>
           <Repeat2 size={20} className={reposted?"text-accent":""}/>
+        </button>}
+      {plan.distributable&&
+        <button className="plan-button" type="button" disabled={busy}
+          aria-label="Compartir enlace" title="Compartir enlace" onClick={()=>void sharePlan()}>
+          <Share2 size={19}/>
         </button>}
       {plan.distributable&&audience.id&&<GroupPicker groups={audience.groups} occurrenceId={plan.occurrence_id}
         userId={audience.id} contributions={plan.contributions}/>}

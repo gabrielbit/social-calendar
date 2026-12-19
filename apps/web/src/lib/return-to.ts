@@ -23,7 +23,7 @@ export function rememberedSection(): string {
 }
 
 export function returnToLabel(path: string): string {
-  if (path === "/" || path.startsWith("/?")) return "Volver al Muro";
+  if (path === "/" || path.startsWith("/?")) return "Volver a lo último";
   if (path.startsWith("/explorar")) return "Volver a explorar";
   if (path.startsWith("/mi-agenda")) return "Volver al calendario";
   if (path.startsWith("/a/")) return "Volver a la agenda";

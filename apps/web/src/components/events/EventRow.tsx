@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { recurrenceLabel } from "@agenda/domain";
 import { formatEventClock,formatEventDate } from "@/lib/dates";
 import type { Audience,SocialDate } from "@/lib/social";
 import { profileMediaUrl } from "@/lib/profile-media";
@@ -28,6 +29,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
     const others=posts.filter(post=>post!==first);
     const recent=since&&Date.parse(plan.published_at)>since;
     const reshared=since&&!recent&&posts[0]&&Date.parse(posts[0].shared_at)>since;
+    const repeat=recurrenceLabel(plan.rrule,new Intl.DateTimeFormat("es",{weekday:"long",timeZone:event.timezone}).format(new Date(event.starts_at)));
     return <article className="flex min-w-0 gap-3 border-b border-border py-4 last:border-none sm:gap-5">
       <Link href={link} className="relative aspect-[4/5] w-32 shrink-0 self-start overflow-hidden rounded-2xl bg-accent-soft sm:w-56" aria-label={event.title}>
         {event.cover_image_url?<Image src={profileMediaUrl(event.cover_image_url)} alt="" fill unoptimized sizes="(max-width: 640px) 128px, 224px" className="object-cover"/>:
@@ -41,6 +43,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
         </div>
         <h3 className="mt-1 text-lg font-semibold leading-tight"><Link href={link}>{event.title}</Link></h3>
         <p className="mt-1 text-sm text-ink-muted">{[plan.venue_name,plan.zone??plan.city].filter(Boolean).join(" · ")}</p>
+        {repeat&&<p className="mt-1 text-xs text-ink-muted">{repeat}{context!=="calendar"?" · próxima edición":""}</p>}
         {first?.note&&<p className="mt-2 break-words text-sm">«{first.note}»</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
           {first?<>{reshared?"También lo compartió ":"Compartido por "}<Link className="text-ink" href={`/a/${first.slug}`}>{first.name}</Link>

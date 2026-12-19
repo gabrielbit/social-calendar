@@ -16,6 +16,7 @@ const UpdateProfileSchema = CreateProfileSchema.partial().extend({
   isPrivate: z.boolean().optional(),
   avatarUrl: z.string().url().nullable().optional(),
   coverUrl: z.string().url().nullable().optional(),
+  bio: z.string().max(2000).nullable().optional(),
   publicLocation: z.string().max(200).nullable().optional(),
   birthdayMonth: z.number().int().min(1).max(12).nullable().optional(),
   birthdayDay: z.number().int().min(1).max(31).nullable().optional(),
@@ -115,6 +116,9 @@ export async function ensureOnboarding(userId: string, input: CreateProfileInput
       .select("*")
       .single();
 
+    if (profileError?.code === "23505") {
+      throw Object.assign(new Error("Ese usuario ya está en uso"), { statusCode: 409 });
+    }
     if (profileError || !created) {
       throw new Error(profileError?.message ?? "Failed to create profile");
     }
@@ -152,7 +156,16 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
 
   if (parsed.isPrivate !== undefined) patch.is_private = parsed.isPrivate;
   if (parsed.displayName !== undefined) patch.display_name = parsed.displayName;
-  if (parsed.slug !== undefined) patch.slug = parsed.slug;
+  if (parsed.slug !== undefined) {
+    const { data: taken } = await db
+      .from("profiles")
+      .select("id")
+      .eq("slug", parsed.slug)
+      .neq("id", userId)
+      .maybeSingle();
+    if (taken) throw Object.assign(new Error("Ese usuario ya está en uso"), { statusCode: 409 });
+    patch.slug = parsed.slug;
+  }
   if (parsed.profileType !== undefined) patch.profile_type = parsed.profileType;
   if (parsed.bio !== undefined) patch.bio = parsed.bio;
   if (parsed.defaultEventVisibility !== undefined) patch.default_event_visibility = parsed.defaultEventVisibility;
@@ -166,6 +179,9 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
   Object.assign(patch, parsedContactFields(parsed));
 
   const { data, error } = await db.from("profiles").update(patch).eq("id", userId).select("*").single();
+  if (error?.code === "23505") {
+    throw Object.assign(new Error("Ese usuario ya está en uso"), { statusCode: 409 });
+  }
   if (error || !data) throw new Error(error?.message ?? "Failed to update profile");
 
   return { ...toOwnerProfile(data), isPrivate: data.is_private };
