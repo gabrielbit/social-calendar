@@ -53,6 +53,16 @@ describe("identidad de fechas", () => {
     expect(() => planSchedule({ ...single, ends_at: now.toISOString() })).toThrow(/fin/);
     expect(() => planSchedule({ ...weekly, rrule: "FREQ=WEEKLY;UNTIL=20270101" })).toThrow(/fecha/);
   });
+
+  it("al cortar una serie deja las fechas previas y saca las siguientes", () => {
+    const ongoing = { ...weekly, rrule: "FREQ=WEEKLY" };
+    const rows = planSchedule(
+      { ...ongoing, rrule: "FREQ=WEEKLY;UNTIL=20300308T210000Z" },
+      ongoing,
+      new Date("2030-03-02T00:00:00Z"),
+    );
+    expect(rows.map((row) => row.starts_at)).toEqual(["2030-03-08T21:00:00.000Z"]);
+  });
 });
 
 describe("audiencia", () => {

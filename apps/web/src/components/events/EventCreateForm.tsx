@@ -3,8 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
-import { toZonedTime } from "date-fns-tz";
-import { CreateEventSchema, DEFAULT_TIMEZONE, slugify } from "@agenda/domain";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import {
+  buildRrule,
+  CreateEventSchema,
+  DEFAULT_TIMEZONE,
+  parseRruleParts,
+  slugify,
+  toIcsUntil,
+  untilDateValue,
+  type RecurrenceFreq,
+} from "@agenda/domain";
 import { clientApiPatch, clientApiPost } from "@/lib/api-client";
 import { EventDateTimePicker } from "@/components/events/EventDateTimePicker";
 import { EventMediaField } from "@/components/events/EventMediaField";
@@ -58,21 +67,24 @@ const REPEAT_OPTIONS = [
 ] as const;
 
 type RepeatFreq = (typeof REPEAT_OPTIONS)[number]["value"];
+type RepeatEnd = "never" | "count" | "until";
 
-function parseRrule(rrule: string | undefined): { freq: RepeatFreq; interval: number } {
-  if (!rrule) return { freq: "none", interval: 1 };
-  const freqRaw = /FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule)?.[1]?.toUpperCase();
-  const interval = Math.max(1, Number(/INTERVAL=(\d+)/i.exec(rrule)?.[1] ?? 1));
-  if (freqRaw === "DAILY") return { freq: "daily", interval };
-  if (freqRaw === "WEEKLY") return { freq: "weekly", interval };
-  if (freqRaw === "MONTHLY") return { freq: "monthly", interval };
-  return { freq: "none", interval: 1 };
+function freqFromForm(freq: RepeatFreq): RecurrenceFreq | null {
+  if (freq === "daily") return "DAILY";
+  if (freq === "weekly") return "WEEKLY";
+  if (freq === "monthly") return "MONTHLY";
+  return null;
 }
 
-function buildRrule(freq: RepeatFreq, interval: number): string | null {
-  if (freq === "none") return null;
-  const unit = freq === "daily" ? "DAILY" : freq === "weekly" ? "WEEKLY" : "MONTHLY";
-  return interval > 1 ? `FREQ=${unit};INTERVAL=${interval}` : `FREQ=${unit}`;
+function freqToForm(freq: RecurrenceFreq | null): RepeatFreq {
+  if (freq === "DAILY") return "daily";
+  if (freq === "WEEKLY") return "weekly";
+  if (freq === "MONTHLY") return "monthly";
+  return "none";
+}
+
+function localDay(date: Date): string {
+  return format(date, "yyyy-MM-dd");
 }
 
 function intervalUnit(freq: RepeatFreq, interval: number): string {
@@ -118,9 +130,16 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
   const [{ start: startsAt, end: endsAt }, setRange] = useState(() => initialRange(defaultDate, initial));
   const [allDay, setAllDay] = useState(Boolean(initial?.allDay));
-  const initialRepeat = parseRrule(initial?.rrule);
-  const [repeatFreq, setRepeatFreq] = useState<RepeatFreq>(initialRepeat.freq);
+  const initialRepeat = parseRruleParts(initial?.rrule);
+  const [repeatFreq, setRepeatFreq] = useState<RepeatFreq>(freqToForm(initialRepeat.freq));
   const [repeatInterval, setRepeatInterval] = useState(initialRepeat.interval);
+  const [repeatEnd, setRepeatEnd] = useState<RepeatEnd>(
+    initialRepeat.count ? "count" : initialRepeat.until ? "until" : "never",
+  );
+  const [repeatCount, setRepeatCount] = useState(initialRepeat.count ?? 8);
+  const [repeatUntil, setRepeatUntil] = useState(
+    untilDateValue(initialRepeat.until, initial?.timezone ?? DEFAULT_TIMEZONE),
+  );
   const [locationLabel, setLocationLabel] = useState(initial?.locationLabel ?? "");
   const [allowContact, setAllowContact] = useState(
     initial?.allowContact ?? defaultContact?.allowContact ?? false,
@@ -207,8 +226,26 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
         window.location.assign("/auth/login?next=/events/new");
         return;
       }
-      const sameRepeat =
-        initial && repeatFreq === initialRepeat.freq && repeatInterval === initialRepeat.interval;
+      const freq = freqFromForm(repeatFreq);
+      if (freq && repeatEnd === "count" && (!Number.isInteger(repeatCount) || repeatCount < 1)) {
+        throw new Error("Indicá cuántas fechas tiene la serie.");
+      }
+      if (freq && repeatEnd === "until") {
+        if (!repeatUntil) throw new Error("Elegí la fecha en la que deja de repetirse.");
+        if (repeatUntil < localDay(startsAt)) throw new Error("La fecha de fin no puede ser anterior al inicio.");
+      }
+      const nextRrule = freq
+        ? buildRrule({
+            freq,
+            interval: repeatInterval,
+            count: repeatEnd === "count" ? repeatCount : null,
+            until:
+              repeatEnd === "until"
+                ? toIcsUntil(fromZonedTime(`${repeatUntil}T23:59:59`, timezone))
+                : null,
+            byday: freq === "WEEKLY" && freqToForm(initialRepeat.freq) === "weekly" ? initialRepeat.byday : null,
+          })
+        : null;
       const parsed = CreateEventSchema.parse({
         title: title.trim(),
         descriptionHtml: descriptionHtml.trim(),
@@ -217,7 +254,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
         ...times,
         allDay,
         timezone,
-        rrule: sameRepeat ? initial.rrule || null : buildRrule(repeatFreq, repeatInterval),
+        rrule: nextRrule,
         locationMode,
         locationLabel: samePlace ? undefined : online ? null : locationLabel.trim() || null,
         onlineUrl: locationMode === "physical" ? null : onlineUrl.trim() || null,
@@ -491,6 +528,61 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
               </div>
             ) : null}
           </div>
+
+          {repeatFreq !== "none" ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="repeatEnd" className="mb-1.5 block text-sm text-ink-muted">
+                  Termina
+                </label>
+                <select
+                  id="repeatEnd"
+                  className="input-field"
+                  value={repeatEnd}
+                  onChange={(event) => setRepeatEnd(event.target.value as RepeatEnd)}
+                >
+                  <option value="never">Nunca</option>
+                  <option value="count">Después de varias fechas</option>
+                  <option value="until">En una fecha</option>
+                </select>
+              </div>
+              {repeatEnd === "count" ? (
+                <div>
+                  <label htmlFor="repeatCount" className="mb-1.5 block text-sm text-ink-muted">
+                    Cantidad de fechas
+                  </label>
+                  <input
+                    id="repeatCount"
+                    type="number"
+                    min={1}
+                    max={366}
+                    className="input-field"
+                    value={repeatCount}
+                    onChange={(event) => setRepeatCount(Number(event.target.value))}
+                  />
+                  <p className="mt-1 text-xs text-ink-faint">Cuenta desde la primera fecha, incluidas las que ya pasaron.</p>
+                </div>
+              ) : null}
+              {repeatEnd === "until" ? (
+                <div>
+                  <label htmlFor="repeatUntil" className="mb-1.5 block text-sm text-ink-muted">
+                    Última fecha
+                  </label>
+                  <input
+                    id="repeatUntil"
+                    type="date"
+                    className="input-field"
+                    min={localDay(startsAt)}
+                    value={repeatUntil}
+                    onChange={(event) => setRepeatUntil(event.target.value)}
+                  />
+                </div>
+              ) : null}
+              <p className="text-xs text-ink-muted sm:col-span-2">
+                Para dar de baja la serie sin borrarla, poné una fecha de fin. Las fechas posteriores dejan de mostrarse.
+              </p>
+            </div>
+          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm text-ink-muted">
