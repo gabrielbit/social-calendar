@@ -17,28 +17,42 @@ type ShareEvent = {
 type ShareBarProps = {
   title: string;
   path: string;
-  events: ShareEvent[];
+  events?: ShareEvent[];
+  label?: string;
+  primary?: boolean;
 };
 
-export function ShareBar({ title, path, events }: ShareBarProps) {
+export function profileShareUrl(path: string) {
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}${path.startsWith("/") ? path : `/${path}`}`;
+  }
+  return appUrl(path);
+}
+
+export async function shareProfileLink(title: string, path: string) {
+  const url = profileShareUrl(path);
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, url });
+      return "shared" as const;
+    }
+    await navigator.clipboard.writeText(url);
+    return "copied" as const;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return "cancelled" as const;
+    await navigator.clipboard.writeText(url);
+    return "copied" as const;
+  }
+}
+
+export function ShareBar({ title, path, events = [], label = "Compartir", primary = false }: ShareBarProps) {
   const [copied, setCopied] = useState(false);
 
   async function share() {
-    const url = appUrl(path);
-    try {
-      if (navigator.share) {
-        await navigator.share({ title, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    }
+    const result = await shareProfileLink(title, path);
+    if (result !== "copied") return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
   }
 
   function downloadIcs() {
@@ -75,9 +89,9 @@ export function ShareBar({ title, path, events }: ShareBarProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={share} className="btn-secondary">
+      <button type="button" onClick={() => void share()} className={primary ? "btn-primary" : "btn-secondary"}>
         <Share2 className="size-4" aria-hidden />
-        {copied ? "Copiado" : "Compartir"}
+        {copied ? "Enlace copiado" : label}
       </button>
       {events.length > 0 ? (
         <button type="button" onClick={downloadIcs} className="btn-secondary">

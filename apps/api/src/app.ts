@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import formbody from "@fastify/formbody";
 import sensible from "@fastify/sensible";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { corsOrigins, env } from "./config.js";
@@ -10,7 +11,9 @@ import communityRoutes from "./routes/community.js";
 import eventsRoutes from "./routes/events.js";
 import healthRoutes from "./routes/health.js";
 import ingestRoutes from "./routes/ingest.js";
+import mcpRoutes from "./routes/mcp.js";
 import moderationRoutes from "./routes/moderation.js";
+import { oauthAccountRoutes, oauthPublicRoutes } from "./routes/oauth.js";
 import profilesRoutes from "./routes/profiles.js";
 import rsvpRoutes from "./routes/rsvp.js";
 import placesRoutes from "./routes/places.js";
@@ -18,15 +21,24 @@ import placesRoutes from "./routes/places.js";
 export async function buildApp(opts: FastifyServerOptions = {}) {
   const app = Fastify({
     logger: true,
+    bodyLimit: 12 * 1024 * 1024,
     ...opts,
   });
 
   await app.register(sensible);
+  await app.register(formbody);
   await app.register(cors, {
     origin: corsOrigins(env.CORS_ORIGIN),
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type", "Accept"],
+    allowedHeaders: [
+      "Authorization",
+      "Content-Type",
+      "Accept",
+      "MCP-Protocol-Version",
+      "Mcp-Session-Id",
+    ],
+    exposedHeaders: ["WWW-Authenticate", "Mcp-Session-Id"],
   });
   await app.register(authPlugin);
 
@@ -44,6 +56,8 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   });
 
   await app.register(healthRoutes);
+  await app.register(mcpRoutes);
+  await app.register(oauthPublicRoutes, { prefix: "/oauth" });
 
   await app.register(
     async (api) => {
@@ -57,6 +71,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
       await api.register(moderationRoutes);
       await api.register(activityRoutes);
       await api.register(agentRoutes);
+      await api.register(oauthAccountRoutes, { prefix: "/oauth" });
     },
     { prefix: "/api" },
   );

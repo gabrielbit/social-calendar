@@ -14,6 +14,7 @@ import {
 } from "@agenda/domain";
 import { clientApiPatch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
+import { ShareBar } from "@/components/agenda/ShareBar";
 import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -144,12 +145,15 @@ export function SettingsForm({
   return (
     <form onSubmit={handleSave} className="mt-8 space-y-5">
       {profile?.slug && (
-        <p className="text-sm text-ink-muted">
-          Tu agenda:{" "}
-          <Link href={`/a/${profile.slug}`} className="font-medium text-accent">
-            /a/{profile.slug}
-          </Link>
-        </p>
+        <div className="space-y-3">
+          <p className="text-sm text-ink-muted">
+            Tu perfil:{" "}
+            <Link href={`/a/${profile.slug}`} className="font-medium text-accent">
+              /a/{profile.slug}
+            </Link>
+          </p>
+          <ShareBar title={profile.display_name} path={`/a/${profile.slug}`} label="Compartir mi perfil" primary />
+        </div>
       )}
 
       <label className="block text-sm">

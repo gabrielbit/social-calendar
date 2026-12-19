@@ -1,0 +1,592 @@
+import { DEFAULT_TIMEZONE } from "@agenda/domain";
+import { z } from "zod";
+import { createServiceClient } from "../lib/supabase.js";
+import { changeFollow } from "../services/community.js";
+import { createEvent, updateEvent } from "../services/events.js";
+import { getOwnerProfile } from "../services/profiles.js";
+import { asDescriptionHtml, defaultEndsAt, toOffsetDateTime } from "./dates.js";
+import { decodeEventImage, downloadEventImage, resolveCoverImage, uploadEventImage } from "./media.js";
+import type { McpScope } from "../oauth/scopes.js";
+
+export type McpToolDefinition = {
+  name: string;
+  description: string;
+  scope: McpScope;
+  inputSchema: Record<string, unknown>;
+};
+
+export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: "get_my_profile",
+    description: "Devuelve el perfil de la persona autenticada: nombre, usuario, privacidad y zona.",
+    scope: "people:read",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "list_events",
+    description:
+      "Lista planes visibles. Por defecto muestra los próximos de tu red y los tuyos. Usá mine=true para ver solo los propios, incluidos borradores y privados.",
+    scope: "events:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Texto a buscar en el título" },
+        from: { type: "string", description: "Inicio del rango ISO 8601" },
+        to: { type: "string", description: "Fin del rango ISO 8601" },
+        mine: { type: "boolean", description: "Si es true, solo planes propios" },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_event",
+    description: "Lee un plan por eventId o por occurrenceId, con fechas, lugar, visibilidad e imagen.",
+    scope: "events:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        eventId: { type: "string" },
+        occurrenceId: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upload_event_image",
+    description:
+      "Sube una imagen para un plan. Pasá imageUrl (https) o imageBase64. Devuelve coverImageUrl para usarlo al crear o editar.",
+    scope: "events:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        imageUrl: { type: "string" },
+        imageBase64: { type: "string" },
+        imageMimeType: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_event",
+    description:
+      "Crea un plan publicado. Pedí título, inicio y lugar (o locationMode=online). Podés adjuntar imagen con imageUrl o imageBase64. Si no mandás fin, dura 2 horas.",
+    scope: "events:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        startsAt: { type: "string", description: "Inicio ISO 8601 o fecha local" },
+        endsAt: { type: "string" },
+        allDay: { type: "boolean" },
+        timezone: { type: "string" },
+        locationLabel: { type: "string" },
+        locationMode: { type: "string", enum: ["physical", "online", "hybrid"] },
+        onlineUrl: { type: "string" },
+        description: { type: "string" },
+        visibility: { type: "string", enum: ["private", "shared", "public"] },
+        rrule: { type: "string", description: "Recurrencia iCal, por ejemplo FREQ=WEEKLY;BYDAY=TH" },
+        coverImageUrl: { type: "string" },
+        imageUrl: { type: "string" },
+        imageBase64: { type: "string" },
+        imageMimeType: { type: "string" },
+        isFree: { type: "boolean" },
+        priceLabel: { type: "string" },
+        siteUrl: { type: "string" },
+        ticketsUrl: { type: "string" },
+      },
+      required: ["title", "startsAt"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_event",
+    description: "Edita un plan propio. Mandá eventId y solo los campos que cambian. También puede reemplazar la imagen.",
+    scope: "events:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        eventId: { type: "string" },
+        title: { type: "string" },
+        startsAt: { type: "string" },
+        endsAt: { type: "string" },
+        allDay: { type: "boolean" },
+        timezone: { type: "string" },
+        locationLabel: { type: "string" },
+        locationMode: { type: "string", enum: ["physical", "online", "hybrid"] },
+        onlineUrl: { type: "string" },
+        description: { type: "string" },
+        visibility: { type: "string", enum: ["private", "shared", "public"] },
+        rrule: { type: ["string", "null"] },
+        coverImageUrl: { type: ["string", "null"] },
+        imageUrl: { type: "string" },
+        imageBase64: { type: "string" },
+        imageMimeType: { type: "string" },
+        isFree: { type: "boolean" },
+        priceLabel: { type: "string" },
+        siteUrl: { type: "string" },
+        ticketsUrl: { type: "string" },
+        editorialStatus: { type: "string", enum: ["draft", "published", "cancelled"] },
+      },
+      required: ["eventId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_people",
+    description: "Busca perfiles por nombre o usuario para seguirlos.",
+    scope: "people:read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_following",
+    description: "Lista los perfiles que la persona autenticada ya sigue.",
+    scope: "people:read",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "follow_person",
+    description: "Sigue a un perfil por profileId o slug. Si el perfil es privado, queda una solicitud pendiente.",
+    scope: "people:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        profileId: { type: "string" },
+        slug: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "unfollow_person",
+    description: "Deja de seguir a un perfil por profileId o slug.",
+    scope: "people:write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        profileId: { type: "string" },
+        slug: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+];
+
+export function requiredScopeForTool(name: string): McpScope {
+  const tool = MCP_TOOLS.find((item) => item.name === name);
+  if (!tool) throw new Error(`Tool desconocida: ${name}`);
+  return tool.scope;
+}
+
+async function canReadProfile(viewerId: string, profileId: string) {
+  const db = createServiceClient();
+  const { data: profile } = await db
+    .from("profiles")
+    .select("id, is_private, deleted_at")
+    .eq("id", profileId)
+    .maybeSingle();
+  if (!profile || profile.deleted_at) return false;
+  if (!profile.is_private || profile.id === viewerId) return true;
+  const { data: follow } = await db
+    .from("follows")
+    .select("follower_id")
+    .eq("follower_id", viewerId)
+    .eq("following_id", profileId)
+    .maybeSingle();
+  return Boolean(follow);
+}
+
+async function publisherFor(userId: string) {
+  const profile = await getOwnerProfile(userId);
+  if (!profile) throw new Error("Completá tu perfil antes de publicar");
+  return {
+    id: profile.id,
+    name: profile.displayName,
+    slug: profile.slug,
+    isPrivate: Boolean(profile.isPrivate),
+    confirmed: true as const,
+  };
+}
+
+async function resolveProfileId(input: { profileId?: string; slug?: string }) {
+  if (input.profileId) return z.string().uuid().parse(input.profileId);
+  if (!input.slug?.trim()) throw new Error("Indicá profileId o slug");
+  const db = createServiceClient();
+  const slug = input.slug.trim().toLowerCase().replace(/^@/, "");
+  const { data } = await db.from("profiles_public").select("id").eq("slug", slug).maybeSingle();
+  if (data) return String(data.id);
+  const { data: matches } = await db.rpc("search_people", { p_query: slug });
+  if (matches?.length === 1) return String(matches[0].id);
+  if ((matches?.length ?? 0) > 1) {
+    throw new Error(
+      `Hay varios perfiles para "${input.slug}": ${matches
+        .map((row: { slug: string; display_name: string }) => `${row.display_name} (@${row.slug})`)
+        .join(", ")}`,
+    );
+  }
+  throw new Error("No encontré ese perfil");
+}
+
+function eventUrl(occurrenceId: string) {
+  return `/e/${occurrenceId}`;
+}
+
+function first<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+async function loadVisibleEvent(userId: string, eventId: string) {
+  const db = createServiceClient();
+  const { data: event, error } = await db
+    .from("events")
+    .select("*, profiles!events_author_id_fkey(id, slug, display_name, is_private, deleted_at), venues(name, address, zone)")
+    .eq("id", eventId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!event) throw new Error("Plan no encontrado");
+  const authorId = String(event.author_id);
+  if (authorId !== userId) {
+    if (event.editorial_status !== "published" || event.visibility === "private") {
+      throw new Error("Plan no encontrado");
+    }
+    if (!(await canReadProfile(userId, authorId))) throw new Error("Plan no encontrado");
+  }
+  return event;
+}
+
+function mapEventForAgent(event: Record<string, unknown>, occurrences: Array<Record<string, unknown>>) {
+  const profile = first(event.profiles as { slug?: string; display_name?: string } | { slug?: string; display_name?: string }[] | null);
+  const venue = first(event.venues as { name?: string; address?: string; zone?: string } | { name?: string; address?: string; zone?: string }[] | null);
+  return {
+    eventId: event.id,
+    title: event.title,
+    descriptionHtml: event.description_html,
+    visibility: event.visibility,
+    editorialStatus: event.editorial_status,
+    startsAt: event.starts_at,
+    endsAt: event.ends_at,
+    allDay: event.all_day,
+    timezone: event.timezone,
+    rrule: event.rrule,
+    locationMode: event.location_mode,
+    locationLabel: venue?.address || venue?.name || null,
+    onlineUrl: event.online_url,
+    coverImageUrl: event.cover_image_url,
+    isFree: event.is_free,
+    priceLabel: event.price_label,
+    author: profile ? { slug: profile.slug, name: profile.display_name } : null,
+    occurrences: occurrences.map((row) => ({
+      occurrenceId: row.id,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      cancelled: row.cancelled,
+      path: eventUrl(String(row.id)),
+    })),
+  };
+}
+
+export async function executeMcpTool(name: string, args: Record<string, unknown>, userId: string) {
+  const db = createServiceClient();
+
+  if (name === "get_my_profile") {
+    const profile = await getOwnerProfile(userId);
+    if (!profile) throw new Error("Todavía no hay un perfil");
+    return {
+      id: profile.id,
+      name: profile.displayName,
+      slug: profile.slug,
+      bio: profile.bio,
+      isPrivate: profile.isPrivate,
+      location: profile.publicLocation,
+      path: `/a/${profile.slug}`,
+    };
+  }
+
+  if (name === "list_events") {
+    const timezone = DEFAULT_TIMEZONE;
+    const from = args.from ? toOffsetDateTime(String(args.from), timezone) : new Date().toISOString();
+    const to = args.to
+      ? toOffsetDateTime(String(args.to), timezone, true)
+      : new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString();
+    const limit = Math.min(50, Math.max(1, Number(args.limit ?? 20)));
+    const query = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
+    const mine = Boolean(args.mine);
+
+    let request = db
+      .from("event_occurrences")
+      .select(
+        "id, starts_at, ends_at, all_day, timezone, cancelled, events!inner(id, title, author_id, visibility, editorial_status, deleted_at, cover_image_url, location_mode, rrule, venues(name, zone), profiles!events_author_id_fkey(slug, display_name, is_private))",
+      )
+      .eq("cancelled", false)
+      .gt("ends_at", from)
+      .lte("starts_at", to)
+      .is("events.deleted_at", null)
+      .order("starts_at")
+      .limit(limit * 3);
+
+    if (mine) request = request.eq("events.author_id", userId);
+    const { data, error } = await request;
+    if (error) throw new Error(error.message);
+
+    const visible = [];
+    for (const row of data ?? []) {
+      const event = first(row.events as Record<string, unknown> | Record<string, unknown>[]);
+      if (!event) continue;
+      const authorId = String(event.author_id);
+      if (query && !String(event.title).toLowerCase().includes(query)) continue;
+      if (mine) {
+        visible.push(row);
+      } else if (authorId === userId) {
+        visible.push(row);
+      } else if (
+        event.editorial_status === "published" &&
+        event.visibility !== "private" &&
+        (await canReadProfile(userId, authorId))
+      ) {
+        visible.push(row);
+      }
+      if (visible.length >= limit) break;
+    }
+
+    return {
+      events: visible.map((row) => {
+        const event = first(row.events as Record<string, unknown> | Record<string, unknown>[]) ?? {};
+        const profile = first(event.profiles as { slug?: string; display_name?: string } | { slug?: string; display_name?: string }[] | null);
+        const venue = first(event.venues as { name?: string; zone?: string } | { name?: string; zone?: string }[] | null);
+        return {
+          occurrenceId: row.id,
+          eventId: event.id,
+          title: event.title,
+          startsAt: row.starts_at,
+          endsAt: row.ends_at,
+          allDay: row.all_day,
+          location: venue?.name ?? (event.location_mode === "online" ? "Online" : null),
+          coverImageUrl: event.cover_image_url,
+          rrule: event.rrule,
+          author: profile ? { slug: profile.slug, name: profile.display_name } : null,
+          mine: event.author_id === userId,
+          path: eventUrl(String(row.id)),
+        };
+      }),
+    };
+  }
+
+  if (name === "get_event") {
+    let eventId = typeof args.eventId === "string" ? args.eventId : "";
+    if (!eventId && typeof args.occurrenceId === "string") {
+      const { data } = await db
+        .from("event_occurrences")
+        .select("event_id")
+        .eq("id", args.occurrenceId)
+        .maybeSingle();
+      eventId = data?.event_id ? String(data.event_id) : "";
+    }
+    if (!eventId) throw new Error("Indicá eventId u occurrenceId");
+    const event = await loadVisibleEvent(userId, eventId);
+    const { data: occurrences } = await db
+      .from("event_occurrences")
+      .select("id, starts_at, ends_at, cancelled")
+      .eq("event_id", eventId)
+      .order("starts_at")
+      .limit(20);
+    return mapEventForAgent(event as Record<string, unknown>, (occurrences ?? []) as Array<Record<string, unknown>>);
+  }
+
+  if (name === "upload_event_image") {
+    if (typeof args.imageBase64 === "string" && args.imageBase64) {
+      const decoded = decodeEventImage(args.imageBase64, typeof args.imageMimeType === "string" ? args.imageMimeType : null);
+      const coverImageUrl = await uploadEventImage(userId, decoded.buffer, decoded.mime);
+      return { coverImageUrl };
+    }
+    if (typeof args.imageUrl === "string" && args.imageUrl) {
+      const downloaded = await downloadEventImage(args.imageUrl);
+      const coverImageUrl = await uploadEventImage(userId, downloaded.buffer, downloaded.mime);
+      return { coverImageUrl };
+    }
+    throw new Error("Pasá imageUrl o imageBase64");
+  }
+
+  if (name === "create_event") {
+    const publisher = await publisherFor(userId);
+    const timezone = typeof args.timezone === "string" && args.timezone ? args.timezone : DEFAULT_TIMEZONE;
+    const allDay = Boolean(args.allDay);
+    const startsAt = toOffsetDateTime(String(args.startsAt ?? ""), timezone, false);
+    const endsAt = args.endsAt
+      ? toOffsetDateTime(String(args.endsAt), timezone, allDay)
+      : defaultEndsAt(startsAt, allDay);
+    const locationMode =
+      args.locationMode === "online" || args.locationMode === "hybrid" || args.locationMode === "physical"
+        ? args.locationMode
+        : args.onlineUrl
+          ? "online"
+          : "physical";
+    const coverImageUrl = await resolveCoverImage(userId, {
+      coverImageUrl: typeof args.coverImageUrl === "string" ? args.coverImageUrl : undefined,
+      imageUrl: typeof args.imageUrl === "string" ? args.imageUrl : undefined,
+      imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
+      imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
+    });
+    const result = await createEvent(
+      userId,
+      {
+        title: String(args.title ?? ""),
+        startsAt,
+        endsAt,
+        allDay,
+        timezone,
+        locationMode,
+        locationLabel: typeof args.locationLabel === "string" ? args.locationLabel : undefined,
+        onlineUrl: typeof args.onlineUrl === "string" ? args.onlineUrl : undefined,
+        descriptionHtml: asDescriptionHtml(typeof args.description === "string" ? args.description : undefined),
+        visibility:
+          args.visibility === "private" || args.visibility === "shared" || args.visibility === "public"
+            ? args.visibility
+            : publisher.isPrivate
+              ? "shared"
+              : "public",
+        rrule: typeof args.rrule === "string" ? args.rrule : undefined,
+        coverImageUrl,
+        isFree: Boolean(args.isFree),
+        priceLabel: typeof args.priceLabel === "string" ? args.priceLabel : undefined,
+        siteUrl: typeof args.siteUrl === "string" ? args.siteUrl : undefined,
+        ticketsUrl: typeof args.ticketsUrl === "string" ? args.ticketsUrl : undefined,
+        editorialStatus: "published",
+        language: "es",
+        galleryUrls: [],
+        tagSlugs: [],
+        linkedBirthday: false,
+      },
+      publisher,
+    );
+    const occurrence = result.occurrences[0];
+    return {
+      ...result.event,
+      occurrenceId: occurrence?.id ?? null,
+      path: occurrence ? eventUrl(occurrence.id) : null,
+    };
+  }
+
+  if (name === "update_event") {
+    const eventId = z.string().uuid().parse(args.eventId);
+    const publisher = await publisherFor(userId);
+    const timezone = typeof args.timezone === "string" && args.timezone ? args.timezone : DEFAULT_TIMEZONE;
+    const patch: Record<string, unknown> = {};
+    if (typeof args.title === "string") patch.title = args.title;
+    if (typeof args.startsAt === "string") patch.startsAt = toOffsetDateTime(args.startsAt, timezone);
+    if (typeof args.endsAt === "string") patch.endsAt = toOffsetDateTime(args.endsAt, timezone, Boolean(args.allDay));
+    if (typeof args.allDay === "boolean") patch.allDay = args.allDay;
+    if (typeof args.timezone === "string") patch.timezone = args.timezone;
+    if (typeof args.locationLabel === "string") patch.locationLabel = args.locationLabel;
+    if (args.locationMode === "online" || args.locationMode === "hybrid" || args.locationMode === "physical") {
+      patch.locationMode = args.locationMode;
+    }
+    if (typeof args.onlineUrl === "string") patch.onlineUrl = args.onlineUrl;
+    if (typeof args.description === "string") patch.descriptionHtml = asDescriptionHtml(args.description);
+    if (args.visibility === "private" || args.visibility === "shared" || args.visibility === "public") {
+      patch.visibility = args.visibility;
+      patch.publisher = publisher;
+    }
+    if (args.rrule === null || typeof args.rrule === "string") patch.rrule = args.rrule;
+    if (typeof args.isFree === "boolean") patch.isFree = args.isFree;
+    if (typeof args.priceLabel === "string") patch.priceLabel = args.priceLabel;
+    if (typeof args.siteUrl === "string") patch.siteUrl = args.siteUrl;
+    if (typeof args.ticketsUrl === "string") patch.ticketsUrl = args.ticketsUrl;
+    if (args.editorialStatus === "draft" || args.editorialStatus === "published" || args.editorialStatus === "cancelled") {
+      patch.editorialStatus = args.editorialStatus;
+      if (args.editorialStatus === "published") patch.publisher = publisher;
+    }
+    const coverImageUrl = await resolveCoverImage(userId, {
+      coverImageUrl: typeof args.coverImageUrl === "string" ? args.coverImageUrl : undefined,
+      imageUrl: typeof args.imageUrl === "string" ? args.imageUrl : undefined,
+      imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
+      imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
+    });
+    if (coverImageUrl !== undefined) patch.coverImageUrl = coverImageUrl;
+    if (args.coverImageUrl === null) patch.coverImageUrl = null;
+    const result = await updateEvent(userId, eventId, patch);
+    const occurrence = result.occurrences[0];
+    return {
+      ...result.event,
+      occurrenceId: occurrence?.id ?? null,
+      path: occurrence ? eventUrl(occurrence.id) : null,
+    };
+  }
+
+  if (name === "search_people") {
+    const query = String(args.query ?? "").trim();
+    if (!query) throw new Error("Escribí un nombre o usuario");
+    const { data, error } = await db.rpc("search_people", { p_query: query });
+    if (error) throw new Error(error.message);
+    const people = [];
+    for (const row of data ?? []) {
+      const { data: follow } = await db
+        .from("follows")
+        .select("follower_id")
+        .eq("follower_id", userId)
+        .eq("following_id", row.id)
+        .maybeSingle();
+      const { data: pending } = await db
+        .from("follow_requests")
+        .select("follower_id")
+        .eq("follower_id", userId)
+        .eq("following_id", row.id)
+        .maybeSingle();
+      people.push({
+        id: row.id,
+        slug: row.slug,
+        name: row.display_name,
+        isPrivate: row.is_private,
+        following: Boolean(follow),
+        pending: Boolean(pending),
+        path: `/a/${row.slug}`,
+      });
+    }
+    return { people };
+  }
+
+  if (name === "list_following") {
+    const { data, error } = await db
+      .from("follows")
+      .select("following_id, profiles:profiles!following_id(id, slug, display_name, is_private)")
+      .eq("follower_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw new Error(error.message);
+    return {
+      people: (data ?? []).map((row) => {
+        const profile = first(
+          row.profiles as
+            | { id?: string; slug?: string; display_name?: string; is_private?: boolean }
+            | { id?: string; slug?: string; display_name?: string; is_private?: boolean }[]
+            | null,
+        );
+        return {
+          id: profile?.id ?? row.following_id,
+          slug: profile?.slug,
+          name: profile?.display_name,
+          isPrivate: profile?.is_private ?? false,
+          path: profile?.slug ? `/a/${profile.slug}` : null,
+        };
+      }),
+    };
+  }
+
+  if (name === "follow_person" || name === "unfollow_person") {
+    const profileId = await resolveProfileId({
+      profileId: typeof args.profileId === "string" ? args.profileId : undefined,
+      slug: typeof args.slug === "string" ? args.slug : undefined,
+    });
+    return changeFollow(userId, profileId, name === "follow_person" ? "follow" : "unfollow");
+  }
+
+  throw new Error(`Tool desconocida: ${name}`);
+}
