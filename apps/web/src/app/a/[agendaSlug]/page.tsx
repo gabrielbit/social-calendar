@@ -3,6 +3,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { FollowButton } from "@/components/agenda/FollowButton";
 import { ProfilePrivacy } from "@/components/agenda/ProfilePrivacy";
+import { IdentitySetup } from "@/components/settings/IdentitySetup";
+import { isAutoProfileSlug } from "@agenda/domain";
 import { ShareBar } from "@/components/agenda/ShareBar";
 import { SocialProfile } from "@/components/social/SocialProfile";
 import { Container } from "@/components/layout/Container";
@@ -109,6 +111,13 @@ export default async function AgendaPage({ params }: Props) {
           )}
           <ShareBar title={profile.display_name} path={`/a/${agendaSlug}`} events={events} />
         </div>
+        {isOwn && isAutoProfileSlug(profile.slug) ? (
+          <IdentitySetup
+            displayName={profile.display_name}
+            slug={profile.slug}
+            instagramHandle={profile.instagram_handle}
+          />
+        ) : null}
         {isOwn ? <ProfilePrivacy profileId={profile.id} isPrivate={profile.is_private} requestCount={count ?? 0} /> : null}
       </header>
 

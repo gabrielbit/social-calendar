@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter,useSearchParams } from "next/navigation";
 import { useState,useEffect } from "react";
-import { CalendarDays,MapPin,Search,SlidersHorizontal } from "lucide-react";
+import { CalendarDays,MapPin,Search,SlidersHorizontal,X } from "lucide-react";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
-import { dateWindow,defaultLayers,filterPlans,ranges,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
 import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
 import { GroupManager } from "./Groups";
@@ -19,6 +19,7 @@ function store(key:string,value:string) {
 
 export function SocialBoard({events,audience,calendar=false,changes,now}:BoardProps) {
   const params=useSearchParams();
+  const router=useRouter();
   const requested=params.get("rango")??"";
   const range=Object.hasOwn(ranges,requested)?requested as PlanRange:"todo";
   const focus=params.get("fecha")??"";
@@ -31,6 +32,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const [editing,setEditing]=useState(false);
   const [limit,setLimit]=useState(30);
   const [preferred,setPreferred]=useState(defaultLayers);
+  const [agendasOpen,setAgendasOpen]=useState(false);
   const key=`agenda:layers:${audience.id??"guest"}`;
   const locationKey=`agenda:zone:${audience.id??"guest"}`;
   const [clock,setClock]=useState(()=>new Date(now));
@@ -58,10 +60,13 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const layers=selected.filter(id=>layerNames.has(id)||id==="going");
   const mine=layers.length===1&&layers[0]==="mine";
   const going=layers.length===1&&layers[0]==="going";
-  const data=filterPlans(events,{range,day,location,now:clock,zone,layers:calendar?layers:undefined});
+  const data=collapseRecurringPlans(filterPlans(events,{range,day,location,now:clock,zone,layers:calendar?layers:undefined}),calendar);
   const bounds=dateWindow(clock,range,zone);
   const fmt=new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",timeZone:zone});
   const newCount=since?data.filter(e=>Date.parse(e.published_at)>since).length:0;
+  const layerSummary=going?"Solo confirmados":layers.map(id=>layerNames.get(id)).filter(Boolean).join(" · ")||"Agendas";
+  const layersAreDefault=!going&&layers.length===defaultLayers.length&&defaultLayers.every(id=>layers.includes(id));
+  const dayLabel=day?new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",timeZone:zone}).format(new Date(`${day}T12:00:00`)):"";
   function url(changes:Record<string,string|null>,path=calendar?"/mi-agenda":"/"){
     const q=new URLSearchParams(params);
     q.delete("done");q.delete("target");
@@ -81,16 +86,16 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const empty=<div className="card space-y-3 text-sm text-ink-muted">
     <p>{!layers.length&&calendar?"Activá una agenda para ver sus planes.":mine?"No tenés guardados para estas fechas. Tocá el corazón en un plan para encontrarlo acá.":going?"Cuando marques «Voy», vas a encontrar tus planes confirmados acá.":"No encontramos planes para estas fechas."}</p>
     <div className="flex flex-wrap gap-2">
-      {calendar&&<Link href={audience.id?"/":"/?muro=1"} className="btn-primary">Ver el Muro</Link>}
+      {calendar&&<Link href={audience.id?"/":"/?muro=1"} className="btn-primary">Ver lo último</Link>}
       {range!=="todo"&&<Link className="btn-secondary" href={url({rango:range==="semana"?"proxima":"todo",fecha:null})}>
         {range==="semana"?"Próxima semana":"Ver más fechas"}</Link>}
       {location&&<button className="pill" onClick={()=>{store(locationKey,"");setLocation("")}}>Todas las zonas</button>}
       {!mine&&!going&&<><Link className="btn-secondary" href="/explorar">Buscar personas</Link><Link className="pill" href="/events/new">Publicar un plan</Link></>}
     </div>
   </div>;
-  return <div className={`relative mx-auto w-full px-4 py-6 sm:px-6 sm:py-10 max-w-2xl`}>
+  return <div className={`relative mx-auto w-full px-4 py-6 sm:px-6 sm:py-10 ${calendar?"max-w-5xl":"max-w-2xl"}`}>
     <div className="flex items-center justify-between gap-2">
-      <h1 className="page-title">{calendar?"Calendario":"Muro"}</h1>
+      <h1 className="page-title">{calendar?"Calendario":"Lo último"}</h1>
       <div className="flex items-center gap-1">
         {calendar&&audience.id&&<GroupManager groups={audience.groups}/>}
         {!calendar&&<Link href="/explorar" className="plan-button" aria-label="Buscar personas y planes"><Search size={20}/></Link>}
@@ -110,44 +115,55 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
       <button className="btn-secondary">Aplicar</button>
       <button type="button" className="pill" onClick={()=>{setLocation("");store(locationKey,"");setEditing(false)}}>Todas</button>
     </form>}
-    <nav aria-label="Fechas" className="my-5 flex flex-wrap gap-1.5">
+    {calendar?<div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 mt-4 border-b border-border bg-canvas/95 px-4 py-2 backdrop-blur-md sm:-mx-6 sm:px-6">
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center" aria-label="Filtros del calendario">
+        <div className="flex flex-wrap items-center gap-1.5 sm:min-w-0 sm:flex-1 sm:flex-nowrap sm:overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_.pill]:px-2.5">
+          {(Object.keys(ranges) as PlanRange[]).filter(k=>k!=="proxima"||range==="proxima").map(k=>
+            <Link key={k} scroll={false} className={`pill shrink-0 ${range===k&&!day?"bg-accent-soft pill-active":""}`}
+              href={url({rango:k,fecha:null})}>{ranges[k]}</Link>)}
+          <span className="mx-0.5 hidden h-4 w-px shrink-0 bg-border sm:block" aria-hidden/>
+          <button className={`pill shrink-0 ${mine?"pill-active":""}`} aria-pressed={mine} onClick={()=>selectLayers(mine?defaultLayers:["mine"])}>Mi agenda</button>
+          <button className={`pill shrink-0 ${going?"pill-active":""}`} aria-pressed={going} onClick={()=>selectLayers(going?defaultLayers:["going"])}>Voy</button>
+          <button className={`pill flex shrink-0 items-center gap-1 ${agendasOpen||!layersAreDefault?"pill-active":""}`} aria-expanded={agendasOpen}
+            title={layerSummary} onClick={()=>setAgendasOpen(!agendasOpen)}><SlidersHorizontal size={14}/>Agendas</button>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className={`pill relative inline-flex shrink-0 cursor-pointer items-center gap-1 ${day?"pill-active":""}`}>
+            <CalendarDays size={14}/>
+            <span>{day?dayLabel:"Fecha"}</span>
+            <input type="date" aria-label="Filtrar por fecha" className="absolute inset-0 cursor-pointer opacity-0" value={day??""}
+              onChange={e=>router.replace(url({fecha:e.target.value||null,rango:"todo"}),{scroll:false})}/>
+          </label>
+          {day&&<button type="button" className="plan-button size-8" aria-label="Quitar filtro de fecha"
+            onClick={()=>router.replace(url({fecha:null}),{scroll:false})}><X size={16}/></button>}
+          <div className="seg shrink-0" role="radiogroup" aria-label="Vista de calendario">{["lista","semana","mes"].map(k=><Link key={k} scroll={false} role="radio" aria-checked={(mode??"lista")===k} className={`seg-opt capitalize ${(mode??"lista")===k?"seg-opt-on":""}`}
+            href={url({vista:k})}>{k}</Link>)}</div>
+        </div>
+      </div>
+      {agendasOpen&&<div className="mt-2 rounded-2xl border border-border bg-surface p-3">
+        {options.map(o=><label key={o.id} className="flex cursor-pointer items-center gap-2 py-2 text-sm">
+          <input type="checkbox" checked={layers.includes(o.id)} onChange={()=>toggle(o.id)}/>{o.name}
+        </label>)}
+        <button className="text-xs text-accent" onClick={()=>selectLayers(defaultLayers)}>Restablecer</button>
+      </div>}
+    </div>:<><nav aria-label="Fechas" className="my-5 flex gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {(Object.keys(ranges) as PlanRange[]).filter(k=>k!=="proxima"||range==="proxima").map(k=>
-        <Link key={k} scroll={false} className={`pill ${range===k&&!day?"bg-accent-soft pill-active":""}`}
+        <Link key={k} scroll={false} className={`pill shrink-0 ${range===k&&!day?"bg-accent-soft pill-active":""}`}
           href={url({rango:k,fecha:null})}>{ranges[k]}</Link>)}
     </nav>
-    {day&&!calendar&&<p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+    {day&&<p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
       Planes del {new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:zone}).format(new Date(`${day}T12:00:00`))}
       <Link className="text-accent underline" href={url({fecha:null})}>Ver todos</Link>
     </p>}
-    {calendar?<div className="mb-5">
-      <div className="flex flex-wrap gap-2">
-        <button className={`pill ${mine?"pill-active":""}`} aria-pressed={mine} onClick={()=>selectLayers(mine?defaultLayers:["mine"])}>Solo mi agenda</button>
-        <button className={`pill ${going?"pill-active":""}`} aria-pressed={going} onClick={()=>selectLayers(going?defaultLayers:["going"])}>Solo Voy</button>
-        <details className="relative">
-          <summary className="pill flex cursor-pointer items-center gap-1"><SlidersHorizontal size={14}/>Agendas</summary>
-          <div className="card absolute right-0 z-20 mt-2 w-52 shadow-xl">
-            {options.map(o=><label key={o.id} className="flex cursor-pointer items-center gap-2 py-2 text-sm">
-              <input type="checkbox" checked={layers.includes(o.id)} onChange={()=>toggle(o.id)}/>{o.name}
-            </label>)}
-            <button className="text-xs text-accent" onClick={()=>selectLayers(defaultLayers)}>Restablecer</button>
-          </div>
-        </details>
-      </div>
-      <p className="my-3 text-xs text-ink-muted">{going?"Solo confirmados":layers.map(id=>layerNames.get(id)).join(" · ")}</p>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="seg" role="radiogroup" aria-label="Vista de calendario">{["lista","semana","mes"].map(k=><Link key={k} scroll={false} role="radio" aria-checked={(mode??"lista")===k} className={`seg-opt capitalize ${(mode??"lista")===k?"seg-opt-on":""}`}
-          href={url({vista:k})}>{k}</Link>)}</div>
-        <input type="date" aria-label="Ir a una fecha" className="rounded-lg bg-surface p-2 text-sm" value={day??""}
-          onChange={e=>window.history.replaceState(null,"",url({fecha:e.target.value||null,rango:"todo"}))}/>
-      </div>
-      {params.has("desde")&&<Link className="mt-2 block text-sm text-accent" href={url({capas:null,desde:null,fecha:null,vista:null,solo:null,grupo:null},"/")}>Volver al Muro</Link>}
-    </div>:<Link className="mb-5 inline-flex items-center gap-2 text-sm text-accent" href={url({desde:"muro"},"/mi-agenda")}>
-      <CalendarDays size={16}/>Ver en calendario</Link>}
+    <Link className="mb-5 inline-flex items-center gap-2 text-sm text-accent" href={url({desde:"muro"},"/mi-agenda")}>
+      <CalendarDays size={16}/>Ver en calendario</Link></>}
+    {calendar&&day&&<p className="mt-3 text-xs text-ink-muted">Planes del {new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:zone}).format(new Date(`${day}T12:00:00`))}</p>}
+    {calendar&&params.has("desde")&&<Link className="mt-2 block text-sm text-accent" href={url({capas:null,desde:null,fecha:null,vista:null,solo:null,grupo:null},"/")}>Volver a lo último</Link>}
     {bounds.end&&!day&&<p className="mb-3 text-sm text-ink-muted">{fmt.format(bounds.start)} – {fmt.format(new Date(+bounds.end-1))}
       {since?` · ${newCount?`${newCount} ${newCount===1?"plan nuevo":"planes nuevos"}`:changes.length?"Sin planes nuevos":"Estás al día"}`:""}
       {changes.length?` · ${changes.length} ${changes.length===1?"cambio":"cambios"}`:""}</p>}
     <Changes changes={changes}/>
-    {calendar?<EventDayList events={data.slice(0,limit)} audience={audience} empty={empty} since={since}/>:
+    {calendar?<EventDayList events={data.slice(0,limit)} audience={audience} empty={empty} since={since} stickyDays/>:
         data.length?data.slice(0,limit).map(event=><EventRow key={event.occurrence_id} event={event} audience={audience} context="wall" since={since}/>):empty}
     {data.length>limit&&<button className="btn-secondary mt-5" onClick={()=>setLimit(limit+30)}>Ver más planes</button>}
     {range==="semana"&&data.length>0&&<Link href={url({rango:"proxima"})} className="mt-6 block text-sm text-accent">Próxima semana →</Link>}

@@ -4,6 +4,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Container } from "@/components/layout/Container";
 import { clientApiPost } from "@/lib/api-client";
+import { IdentitySetup } from "@/components/settings/IdentitySetup";
+import { isAutoProfileSlug } from "@agenda/domain";
 import { accessPath, completedPath, loginContext } from "@/lib/auth-return";
 import { cancelLogin, consumeLogin, pendingLogin, returnToPage } from "@/lib/social-login";
 import { createClient } from "@/lib/supabase/client";
@@ -11,23 +13,32 @@ import { createClient } from "@/lib/supabase/client";
 type Identity = { id: string; displayName: string; slug: string };
 type Follow = { actor: Identity; target: string; name: string; isPrivate: boolean };
 
-async function ensureProfile(userId: string): Promise<Identity> {
+function publicDisplayName(user: { user_metadata?: Record<string, unknown> }, fallback: string) {
+  const meta = user.user_metadata ?? {};
+  const name =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    (typeof meta.name === "string" && meta.name.trim()) ||
+    "";
+  return name.slice(0, 120) || fallback;
+}
+
+async function ensureProfile(user: { id: string; user_metadata?: Record<string, unknown> }): Promise<Identity> {
   const { data, error } = await createClient()
     .from("profiles_public")
     .select("id, display_name, slug")
-    .eq("id", userId)
+    .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;
-  if (data) return { id: userId, displayName: data.display_name, slug: data.slug };
+  if (data) return { id: user.id, displayName: data.display_name, slug: data.slug };
 
-  // No hacer públicos el correo, la identidad de Google ni el ID de autenticación.
+  // No hacer públicos el correo ni el ID de autenticación. El nombre visible se puede cambiar.
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const { profile } = await clientApiPost<{ profile: Identity }>("/profiles/onboarding", {
-    displayName: `Persona ${suffix.slice(0, 6)}`,
+    displayName: publicDisplayName(user, `Persona ${suffix.slice(0, 6)}`),
     slug: `persona-${suffix}`,
     allowContact: false,
   });
-  if (profile.id !== userId) throw new Error("Cambió la cuenta.");
+  if (profile.id !== user.id) throw new Error("Cambió la cuenta.");
   return profile;
 }
 
@@ -47,6 +58,8 @@ function CompleteAccess() {
   const router = useRouter();
   const { next, flow } = loginContext(useSearchParams());
   const [follow, setFollow] = useState<Follow | null>(null);
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const resumeAfterIdentity = useRef<Identity | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -64,9 +77,13 @@ function CompleteAccess() {
         window.location.replace(accessPath("/auth/login", context));
         return;
       }
-      const actor = await ensureProfile(user.id);
+      const actor = await ensureProfile(user);
       if (!active) return;
       profileReady.current = true;
+      if (isAutoProfileSlug(actor.slug) && !resumeAfterIdentity.current) {
+        setIdentity(actor);
+        return;
+      }
       const pending = pendingLogin(context);
       scroll.current = pending?.scroll ?? 0;
       if (pending?.intent === "follow") {
@@ -104,6 +121,12 @@ function CompleteAccess() {
     return () => { active = false; };
   }, [next, flow, router, attempt]);
 
+  function continueWithIdentity(nextIdentity: Identity) {
+    resumeAfterIdentity.current = nextIdentity;
+    setIdentity(null);
+    setAttempt((value) => value + 1);
+  }
+
   async function confirmFollow() {
     if (!follow || busy) return;
     setBusy(true);
@@ -123,6 +146,22 @@ function CompleteAccess() {
     }
   }
 
+  if (!error && identity) {
+    return (
+      <div className="text-left">
+        <h1 className="page-title text-center">Elegí tu usuario</h1>
+        <p className="page-lede text-center">
+          Así te van a encontrar. Si tenés Instagram, lo usamos como sugerencia.
+        </p>
+        <IdentitySetup
+          displayName={identity.displayName}
+          slug={identity.slug}
+          compact
+          onSaved={(saved) => continueWithIdentity({ ...identity, ...saved })}
+        />
+      </div>
+    );
+  }
   if (!error && !follow) return <p role="status">Preparando tu cuenta…</p>;
   return (
     <>

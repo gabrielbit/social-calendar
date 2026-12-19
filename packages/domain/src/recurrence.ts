@@ -105,6 +105,42 @@ function parseIcsDate(value: string): Date | null {
   return null;
 }
 
+const WEEKDAYS: Record<string, string> = {
+  MO: "lunes",
+  TU: "martes",
+  WE: "miércoles",
+  TH: "jueves",
+  FR: "viernes",
+  SA: "sábados",
+  SU: "domingos",
+};
+
+function joinDays(days: string[]) {
+  if (days.length <= 1) return days[0] ?? "";
+  if (days.length === 2) return `${days[0]} y ${days[1]}`;
+  return `${days.slice(0, -1).join(", ")} y ${days.at(-1)}`;
+}
+
+export function recurrenceLabel(rrule: string | null | undefined, weekday?: string | null): string | null {
+  if (!rrule) return null;
+  const freq = /FREQ=(DAILY|WEEKLY|MONTHLY)/i.exec(rrule)?.[1]?.toUpperCase();
+  const interval = Math.max(1, Number(/INTERVAL=(\d+)/i.exec(rrule)?.[1] ?? 1));
+  if (freq === "DAILY") return interval === 1 ? "Todos los días" : `Cada ${interval} días`;
+  if (freq === "WEEKLY") {
+    const byday = /BYDAY=([A-Z0-9,+-]+)/i.exec(rrule)?.[1]?.toUpperCase().split(",")
+      .map((day) => WEEKDAYS[day.replace(/^[+-]?\d+/, "")]).filter((day): day is string => Boolean(day));
+    const fromWeekday = weekday?.replace(/sábado$/i, "sábados").replace(/domingo$/i, "domingos");
+    const days = byday && byday.length > 1 ? byday : fromWeekday ? [fromWeekday] : byday?.length ? byday : [];
+    if (days.length) {
+      const list = joinDays(days);
+      return interval === 1 ? `Todos los ${list}` : `Cada ${interval} semanas, los ${list}`;
+    }
+    return interval === 1 ? "Cada semana" : `Cada ${interval} semanas`;
+  }
+  if (freq === "MONTHLY") return interval === 1 ? "Cada mes" : `Cada ${interval} meses`;
+  return "Se repite";
+}
+
 export function slugify(input: string): string {
   return input
     .normalize("NFD")

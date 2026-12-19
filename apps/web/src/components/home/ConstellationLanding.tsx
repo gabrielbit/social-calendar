@@ -57,7 +57,7 @@ export function ConstellationLanding({ graph }: { graph: LivingGraph }) {
           Entrar
         </Link>
         <Link href="/?muro=1" className="px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink">
-          o mirá el muro →
+          o mirá lo último →
         </Link>
       </div>
     </LivingConstellation>

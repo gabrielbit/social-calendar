@@ -17,7 +17,9 @@ export type PersonalState = {
   contributions:{group_id:string; added_by:string; name:string}[];
 };
 export type SocialDate = ExploreResult & PersonalState & {
+  event_id:string;
   author_id:string;
+  rrule?:string|null;
   distributable:boolean;
   activity_at:string;
   published_at:string;
@@ -78,4 +80,19 @@ export function filterPlans(events:SocialDate[], opts:{
   }).sort((a,b)=> (opts.layers ? Date.parse(a.starts_at)-Date.parse(b.starts_at) :
     Date.parse(b.activity_at)-Date.parse(a.activity_at) || Date.parse(a.starts_at)-Date.parse(b.starts_at))
     || a.occurrence_id.localeCompare(b.occurrence_id));
+}
+
+export function collapseRecurringPlans(events:SocialDate[], calendar=false) {
+  if(calendar) return events;
+  const groups=new Map<string,SocialDate[]>();
+  for(const event of events){
+    const key=event.event_id||event.occurrence_id;
+    const list=groups.get(key);
+    if(list) list.push(event); else groups.set(key,[event]);
+  }
+  return [...groups.values()].map(list=>{
+    const next=[...list].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.occurrence_id.localeCompare(b.occurrence_id))[0]!;
+    const activity_at=list.reduce((latest,event)=>Date.parse(event.activity_at)>Date.parse(latest)?event.activity_at:latest,next.activity_at);
+    return {...next,activity_at};
+  }).sort((a,b)=>Date.parse(b.activity_at)-Date.parse(a.activity_at)||Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.occurrence_id.localeCompare(b.occurrence_id));
 }

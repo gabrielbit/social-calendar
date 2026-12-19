@@ -18,6 +18,7 @@ import {
 import { EventTile } from "@/components/calendar/EventTile";
 import { DaySearchPanel } from "@/components/calendar/DaySearchPanel";
 import { EventDetailOverlay } from "@/components/events/EventDetailOverlay";
+import { GroupManager } from "@/components/social/Groups";
 import { GoogleCalendarIcon } from "@/components/icons/GoogleCalendarIcon";
 import {
   birthdayMatchesDay,
@@ -259,6 +260,9 @@ export function HomeCalendar({
             </button>
           );
         })}
+        <div className="ml-auto">
+          <GroupManager groups={groups} />
+        </div>
       </div>
 
       {mode === "semana" ? (

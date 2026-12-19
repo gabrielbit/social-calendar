@@ -11,7 +11,7 @@ export function NavLinks({profile,wallOnHome}:{profile:string;wallOnHome:boolean
   const onWall=path==="/"&&(wallOnHome||params.get("muro")==="1"||params.has("fecha"));
   return <nav className="flex items-center gap-0.5 sm:gap-3" aria-label="Principal">
     {[
-      {label:"Muro",href:wallHref,active:onWall||path==="/explorar"},
+      {label:"Lo último",href:wallHref,active:onWall||path==="/explorar"},
       {label:"Calendario",href:"/mi-agenda",active:path==="/mi-agenda"},
       {label:"Perfil",href:profile,active:path===profile},
     ].map(({label,href,active})=>

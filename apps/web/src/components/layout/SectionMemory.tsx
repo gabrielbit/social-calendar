@@ -41,6 +41,6 @@ export function SectionMemory() {
   },[toast]);
 
   return toast?<div role="status" className="fixed inset-x-3 bottom-5 z-nav mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-canvas shadow-lg">
-    {toast.label}<a className="font-semibold underline" href={toast.href}>{toast.href==="/"?"Ver Muro":"Ver"}</a>
+    {toast.label}<a className="font-semibold underline" href={toast.href}>{toast.href==="/"?"Ver lo último":"Ver"}</a>
   </div>:null;
 }

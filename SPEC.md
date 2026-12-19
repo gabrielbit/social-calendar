@@ -19,9 +19,9 @@ La activación es reencontrar sin ayuda el primer plan guardado, incluso tras ce
 
 ## Un conjunto de fechas, dos órdenes
 
-Navegación principal: **Muro, Calendario y Perfil**. Buscar personas y planes desde el Muro. «+ Publicar» es una acción. Los grupos se gestionan desde Calendario.
+Navegación principal: **Lo último, Calendario y Perfil**. Buscar personas y planes desde Lo último. «+ Publicar» es una acción. Los grupos se gestionan desde Calendario.
 
-- **Muro:** qué se compartió últimamente. Mezclar seguidos y sugerencias públicas rotuladas «Sugerido · Seguir». Ordenar por última publicación o repost visible, no por edición, guardado o aporte grupal. Priorizar la atribución a seguidos cuando coincidan fuentes.
+- **Lo último:** qué se compartió últimamente. Mezclar seguidos y sugerencias públicas rotuladas «Sugerido · Seguir». Ordenar por última publicación o repost visible, no por edición, guardado o aporte grupal. Priorizar la atribución a seguidos cuando coincidan fuentes.
 - **Calendario:** qué ocurre cada día. Lista móvil por fecha y hora. Inicialmente Mi agenda + Siguiendo + Sugeridos. «Agendas» permite combinarlas con cada grupo aceptado o aislar una capa. Recordar preferencias. Un salto desde el Muro conserva temporalmente rango y fuentes sociales, enfoca la fecha si corresponde y permite volver a la posición anterior.
 - Mostrar la unión de fuentes activas, una fila por `occurrence_id` con procedencia visible y corazón independiente. Dos propuestas simultáneas conviven. Filtrar permisos antes de ordenar, agrupar, contar y paginar. «Solo mi agenda» nunca agrega sugerencias; si está vacía, explicar el corazón y ofrecer volver al Muro.
 - Mantener identidad, autoría, URL canónica y referencias de cada fecha al editar, regenerar recurrencias, mover o cancelar. No convertir pines, corazones o RSVP históricos en compromisos ni ampliar su audiencia.

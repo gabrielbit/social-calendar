@@ -60,7 +60,7 @@ export default async function InvitationPage({ params }: Props) {
             )}
           </>
         )}
-        <Link className="block text-sm text-ink-muted hover:text-ink" href="/">Volver al Muro</Link>
+        <Link className="block text-sm text-ink-muted hover:text-ink" href="/">Volver a lo último</Link>
       </div>
     </Container>
   );

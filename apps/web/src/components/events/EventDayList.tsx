@@ -12,9 +12,10 @@ type EventDayListProps = {
   audience?:Audience;
   profileId?:string;
   since?:number;
+  stickyDays?:boolean;
 };
 
-export function EventDayList({ events, hrefFor, empty, className, audience,profileId,since }: EventDayListProps) {
+export function EventDayList({ events, hrefFor, empty, className, audience,profileId,since,stickyDays=false }: EventDayListProps) {
   if (events.length === 0) {
     return <>{empty}</>;
   }
@@ -23,7 +24,7 @@ export function EventDayList({ events, hrefFor, empty, className, audience,profi
 
   if(audience) return <div className="space-y-7">
     {groups.map(group=><section key={group.key}>
-      <h2 className="border-b border-border pb-2 text-sm font-medium capitalize text-ink-muted">
+      <h2 className={`border-b border-border pb-2 text-sm font-medium capitalize text-ink-muted ${stickyDays?"sticky top-[calc(3.5rem+env(safe-area-inset-top)+6.75rem)] z-10 bg-canvas/95 py-2 backdrop-blur-md sm:top-[calc(3.5rem+env(safe-area-inset-top)+3.25rem)]":""}`}>
         {group.column.weekday} {group.column.day} de {group.column.month}
       </h2>
       {group.events.map(event=><EventRow key={event.occurrence_id} event={event} href={hrefFor?.(event)}
