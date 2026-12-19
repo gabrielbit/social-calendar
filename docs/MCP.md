@@ -24,8 +24,10 @@ Un cliente compatible descubre:
 - Revocación: `/oauth/revoke`
 
 Durante el consentimiento, Agenda pide login, muestra los permisos y deja
-conectar. La guía para Claude y ChatGPT está en `/agentes`. Las conexiones se
-pueden desconectar desde esa página o desde **Ajustes**.
+conectar. En Claude el alta está en **Plugins → Agregar → Agregar conector
+personalizado**, con OAuth y registro automático (DCR). La guía para Claude y
+ChatGPT está en `/agentes`. Las conexiones se pueden desconectar desde esa
+página o desde **Ajustes**.
 
 ## Tools
 

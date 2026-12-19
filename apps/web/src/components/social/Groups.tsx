@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactNode } fro
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarPlus, ChevronRight, Users, X } from "lucide-react";
+import { FollowButton } from "@/components/agenda/FollowButton";
 import { createClient } from "@/lib/supabase/client";
 import type { PlanGroup as Group } from "@/lib/social";
 import { groupSelection, type GroupSelection } from "./group-selection";
@@ -248,7 +249,15 @@ export function GroupManager({ groups }: { groups: Group[] }) {
   );
 }
 
-type Member = { user_id: string; is_me: boolean; display_name: string | null; slug: string | null };
+type Member = {
+  user_id: string;
+  is_me: boolean;
+  display_name: string | null;
+  slug: string | null;
+  is_private: boolean;
+  following: boolean;
+  pending: boolean;
+};
 
 function GroupDetails({ group, back, close }: { group: Group; back: () => void; close: () => void }) {
   const action = useGroupAction();
@@ -265,12 +274,28 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
     const client = createClient();
     void Promise.all([
       client.from("group_roster").select("user_id, is_me, display_name, slug")
-        .eq("group_id", group.id).order("joined_at").returns<Member[]>(),
+        .eq("group_id", group.id).order("joined_at"),
       client.from("group_invitations").select("expires_at").eq("group_id", group.id).maybeSingle(),
-    ]).then(([list, invite]) => {
+    ]).then(async ([list, invite]) => {
       if (!active) return;
       if (!list.data?.some((m) => m.is_me) || invite.error) return setFailed(true);
-      setMembers(list.data);
+      const ids = list.data.map((member) => member.user_id);
+      const me = list.data.find((member) => member.is_me)?.user_id;
+      const [profiles, follows, requests] = await Promise.all([
+        client.from("profiles_public").select("id, is_private").in("id", ids),
+        me ? client.from("follows").select("following_id").eq("follower_id", me).in("following_id", ids) : { data: [] },
+        me ? client.from("follow_requests").select("following_id").eq("follower_id", me).in("following_id", ids) : { data: [] },
+      ]);
+      if (!active) return;
+      const privateById = new Map((profiles.data ?? []).map((profile) => [profile.id, Boolean(profile.is_private)]));
+      const following = new Set((follows.data ?? []).map((row) => row.following_id));
+      const pending = new Set((requests.data ?? []).map((row) => row.following_id));
+      setMembers(list.data.map((member) => ({
+        ...member,
+        is_private: privateById.get(member.user_id) ?? false,
+        following: following.has(member.user_id),
+        pending: pending.has(member.user_id),
+      })));
       setExpires(invite.data?.expires_at ?? "");
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
@@ -322,7 +347,10 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
     <div className="space-y-4">
       <button type="button" className="text-accent" disabled={action.pending} onClick={back}>← Todos los grupos</button>
       <h3 className="break-all text-base font-semibold">{group.name}</h3>
-      <Link href={`/mi-agenda?grupo=${group.id}`} className="btn-secondary" onClick={close}>Ver en Calendario</Link>
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/grupos/${group.id}`} className="btn-primary" onClick={close}>Ver integrantes</Link>
+        <Link href={`/mi-agenda?grupo=${group.id}`} className="btn-secondary" onClick={close}>Ver en Calendario</Link>
+      </div>
       {failed ? <p role="alert">No se pudo cargar el grupo. Verificá si aún tenés acceso.</p>
         : !me && <p role="status">Cargando grupo…</p>}
       {admin && (
@@ -358,21 +386,44 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
           <h4 className="font-medium">Integrantes ({members.length})</h4>
           <ul className="divide-y divide-border">
             {members.map((member) => (
-              <li key={member.user_id} className="flex items-center justify-between gap-3 py-3">
+              <li key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="min-w-0 break-words">
-                  {member.display_name ?? "Perfil no disponible"}
-                  {member.user_id === me && " (vos)"}
+                  {member.slug ? (
+                    <Link href={`/a/${member.slug}`} className="hover:text-accent" onClick={close}>
+                      {member.display_name ?? "Perfil no disponible"}
+                      {member.user_id === me && " (vos)"}
+                    </Link>
+                  ) : (
+                    <>
+                      {member.display_name ?? "Perfil no disponible"}
+                      {member.user_id === me && " (vos)"}
+                    </>
+                  )}
                   <span className="block text-xs text-ink-muted">
                     {member.slug && `@${member.slug}`}
                     {member.user_id === group.owner_id && " · Administra"}
+                    {member.is_private && " · Perfil privado"}
                   </span>
                 </span>
-                {member.user_id !== group.owner_id && (admin || member.user_id === me) && (
-                  <button type="button" className="btn-secondary shrink-0" disabled={action.pending}
-                    onClick={() => remove(member)}>
-                    {admin ? "Quitar" : "Salir del grupo"}
-                  </button>
-                )}
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {member.user_id !== me && member.slug ? (
+                    <FollowButton
+                      profileId={member.user_id}
+                      agendaSlug={member.slug}
+                      displayName={member.display_name ?? member.slug}
+                      isPrivate={member.is_private}
+                      initialFollowing={member.following}
+                      initialPending={member.pending}
+                      loggedIn
+                    />
+                  ) : null}
+                  {member.user_id !== group.owner_id && (admin || member.user_id === me) && (
+                    <button type="button" className="btn-secondary shrink-0" disabled={action.pending}
+                      onClick={() => remove(member)}>
+                      {admin ? "Quitar" : "Salir del grupo"}
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -391,7 +442,7 @@ export function AcceptGroupInvitation({ token }: { token: string }) {
         onClick={() => action.run(async () => {
           const { data, error } = await createClient().rpc("accept_group_invitation", { p_token: token });
           if (error) throw error;
-          router.replace(`/mi-agenda?grupo=${data}`);
+          router.replace(`/grupos/${data}`);
           return "Ya sos parte del grupo.";
         })}>
         Aceptar invitación
