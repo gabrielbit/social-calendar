@@ -33,6 +33,7 @@ async function setup(db) {
     "20260919120000_init", "20260919120100_storage", "20260919170223_grant_api_roles",
     "20260920231336_profile_event_contact", "20260922000000_profile_privacy",
     "20260922010000_stable_dates", "20260922020000_plan_actions",
+    "20261219200000_save_own_plans",
   ]) {
     const sql = await readFile(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8");
     await db.exec(sql.replace(/^create extension.*$/gm, "")
@@ -82,6 +83,7 @@ test("publicación, reprogramación, excepciones y reintento con referencias rea
   });
   const ids = created.occurrences.map(o => o.id);
   assert.equal(ids.length, 4);
+  assert.equal((await db.query("select * from public.plan_saves where user_id=$1", [author])).rows.length, 4);
   await db.exec(`
     insert into public.plan_saves(user_id, occurrence_id) select '${reader}', id from public.event_occurrences;
     insert into public.plan_reposts(user_id, occurrence_id) select '${reader}', id from public.event_occurrences;
@@ -98,7 +100,8 @@ test("publicación, reprogramación, excepciones y reintento con referencias rea
   assert.deepEqual(edited.occurrences.map(o => o.cancelled), [false, false, true, true]);
   assert.equal(await regenerate(edited.event, targets), 0);
   await assert.rejects(regenerate(created.event, initial), /cambió/);
-  assert.equal((await db.query("select * from public.plan_saves")).rows.length, 4);
+  assert.equal((await db.query("select * from public.plan_saves")).rows.length, 8);
+  assert.equal((await db.query("select * from public.plan_saves where user_id=$1", [author])).rows.length, 4);
   assert.equal((await db.query("select * from public.plan_reposts")).rows.length, 4);
 
   const matches = async () => (await db.query("select * from public.repost_matches('Dánza', '2099-03-01')")).rows;

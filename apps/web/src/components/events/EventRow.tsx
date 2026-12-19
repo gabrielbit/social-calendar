@@ -24,6 +24,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
   const clock = formatEventClock(event.starts_at, event.timezone, event.all_day);
   if(audience&&"reposts" in event){
     const plan=event as SocialDate;
+    const ended=Date.parse(plan.ends_at)<=Date.now();
     const posts=plan.reposts.filter(post=>!profileId||post.id===profileId);
     const first=posts.find(post=>audience.follows.includes(post.id))??posts[0];
     const others=posts.filter(post=>post!==first);
@@ -40,6 +41,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-accent">
           <time dateTime={event.starts_at}>{context==="wall"&&`${formatEventDate(event.starts_at,event.timezone)} · `}{clock}</time>
           {recent?<span className="rounded-full bg-accent-soft px-2 py-1">Nuevo</span>:null}
+          {ended?<span className="rounded-full border border-border px-2 py-1 text-ink-muted">Ya pasó</span>:null}
         </div>
         <h3 className="mt-1 text-lg font-semibold leading-tight"><Link href={link}>{event.title}</Link></h3>
         <p className="mt-1 text-sm text-ink-muted">{[plan.venue_name,plan.zone??plan.city].filter(Boolean).join(" · ")}</p>
@@ -58,7 +60,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
         {context==="calendar"&&<p className="mt-1 text-xs text-accent">{[
           plan.own&&"Tus planes",plan.saved&&"Mi agenda",plan.following&&"Siguiendo",...plan.contributions.map(c=>`${audience.groups.find(g=>g.id===c.group_id)?.name??"Grupo"} · ${c.name}`)
         ].filter(Boolean).join(" / ")}</p>}
-        <PlanActions key={`${plan.saved}-${plan.going}-${audience.id}`} plan={plan} audience={audience} showGoing={context==="calendar"&&plan.saved}/>
+        {!ended&&<PlanActions key={`${plan.saved}-${plan.going}-${audience.id}`} plan={plan} audience={audience} showGoing={context==="calendar"&&plan.saved}/>}
       </div>
     </article>
   }

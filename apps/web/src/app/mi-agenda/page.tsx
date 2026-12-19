@@ -9,7 +9,7 @@ type Props = {searchParams:Promise<{vista?:string; fecha?:string}>};
 
 export default async function CalendarPage({searchParams}:Props) {
   const {vista,fecha} = await searchParams;
-  const [data,changes] = await Promise.all([getSocialData(),getChanges()]);
+  const [data,changes] = await Promise.all([getSocialData({includePast:true}),getChanges()]);
   if(vista==="lista"||!data.audience.id)
     return <SocialBoard {...data} changes={changes} now={new Date().toISOString()} calendar/>;
   const extras = await getCalendarExtras(data.audience.id);
