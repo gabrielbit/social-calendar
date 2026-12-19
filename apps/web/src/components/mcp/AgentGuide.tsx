@@ -53,10 +53,11 @@ export function AgentGuide() {
       <section>
         <h2 className="text-lg font-medium text-ink">Claude</h2>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-muted">
-          <li>Abrí Claude y andá a Conectores.</li>
-          <li>Elegí Agregar y después Agregar conector personalizado.</li>
-          <li>Pegá la URL de arriba y continuá.</li>
-          <li>Dejá el inicio de sesión en OAuth. No hace falta client ID ni secreto.</li>
+          <li>Abrí Claude y andá a Plugins.</li>
+          <li>Tocá Agregar y después Agregar conector personalizado.</li>
+          <li>Pegá la URL de arriba. Si pide un nombre, usá Agenda Comunidad.</li>
+          <li>Dejá Método de inicio de sesión en OAuth y Cliente OAuth en Registro automático (DCR). No hace falta client ID ni secreto.</li>
+          <li>Tocá Agregar. Si el conector queda en Sin conectar, tocá Conectar.</li>
           <li>Cuando Claude te mande a Agenda, iniciá sesión y tocá Autorizar.</li>
         </ol>
       </section>
