@@ -12,7 +12,7 @@ export default async function EventDetailModalPage({ params, searchParams }: Pro
   const { occurrenceId } = await params;
   const { volver } = await searchParams;
   const occurrence = await getOccurrenceDetail(occurrenceId);
-  if (!occurrence || occurrence.cancelled) notFound();
+  if (!occurrence) notFound();
 
   const supabase = await createClient();
   const {

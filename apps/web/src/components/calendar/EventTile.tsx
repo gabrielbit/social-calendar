@@ -62,7 +62,7 @@ export function EventTile({ event, compact = false, month = false, onOpen }: Eve
           style={{ backgroundImage: tileTexture(event.title) }}
         >
           {event.cover_image_url ? (
-            <Image
+            <Image unoptimized
               src={event.cover_image_url}
               alt=""
               fill
@@ -103,7 +103,7 @@ export function EventTile({ event, compact = false, month = false, onOpen }: Eve
       onClick={handleClick}
     >
       {event.cover_image_url ? (
-        <Image
+        <Image unoptimized
           src={event.cover_image_url}
           alt=""
           fill

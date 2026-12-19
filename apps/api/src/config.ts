@@ -11,7 +11,7 @@ const candidates = [
   resolve(process.cwd(), ".env"),
   resolve(process.cwd(), "../../.env"),
 ];
-for (const path of candidates) {
+for (const path of process.env.VITEST ? [] : candidates) {
   if (existsSync(path)) {
     loadDotenv({ path, override: false });
   }
@@ -20,9 +20,6 @@ for (const path of candidates) {
 // Compat with root .env naming
 if (!process.env.PORT && process.env.API_PORT) {
   process.env.PORT = process.env.API_PORT;
-}
-if (!process.env.GOOGLE_TOKEN_ENCRYPTION_KEY && process.env.TOKEN_ENCRYPTION_KEY) {
-  process.env.GOOGLE_TOKEN_ENCRYPTION_KEY = process.env.TOKEN_ENCRYPTION_KEY;
 }
 if (!process.env.APP_URL) {
   process.env.APP_URL = "http://localhost:3000";
@@ -37,9 +34,12 @@ const EnvSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
-  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-  GOOGLE_TOKEN_ENCRYPTION_KEY: z.string().min(16).optional(),
+  CALENDAR_SYNC_ENABLED: z.string().optional().transform((value) => value === "true"),
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  MICROSOFT_CLIENT_ID: z.string().optional(),
+  MICROSOFT_CLIENT_SECRET: z.string().optional(),
   GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
   GOOGLE_MAPS_HTTP_REFERER: z.string().url().optional(),
   APP_URL: z.string().url(),
@@ -81,17 +81,6 @@ export function corsOrigins(raw: string): string[] {
     }
   }
   return [...new Set(expanded)];
-}
-
-export function assertGoogleCalendarConfigured(): void {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
-    throw Object.assign(
-      new Error(
-        "Google Calendar no está configurado. Faltan GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_TOKEN_ENCRYPTION_KEY.",
-      ),
-      { statusCode: 503 },
-    );
-  }
 }
 
 export function assertGoogleMapsConfigured(): void {

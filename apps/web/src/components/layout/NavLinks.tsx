@@ -2,61 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Compass, List, Plus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Plus } from "lucide-react";
 
-const links = [
-  {
-    href: "/",
-    label: "Calendario",
-    match: (path: string) => path === "/",
-    icon: CalendarDays,
-  },
-  {
-    href: "/explorar",
-    label: "Explorar",
-    match: (path: string) => path === "/explorar" || path.startsWith("/a/"),
-    icon: Compass,
-  },
-  {
-    href: "/mi-agenda",
-    label: "Lista",
-    match: (path: string) => path.startsWith("/mi-agenda"),
-    icon: List,
-  },
-];
-
-export function NavLinks() {
-  const pathname = usePathname();
-
-  return (
-    <nav className="flex items-center gap-1" aria-label="Principal">
-      {links.map(({ href, label, match, icon: Icon }) => {
-        const active = match(pathname);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-label={label}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "inline-flex items-center rounded-full px-3 py-1.5 text-sm transition-colors duration-200 ease-out",
-              active ? "text-accent" : "text-ink-muted hover:text-ink",
-            )}
-          >
-            <Icon className="size-4 sm:hidden" aria-hidden />
-            <span className="hidden sm:inline">{label}</span>
-          </Link>
-        );
-      })}
-      <Link
-        href="/events/new"
-        className="btn-primary ml-1 size-8 p-0 sm:ml-2 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
-        aria-label="Crear evento"
-      >
-        <Plus className="size-4" aria-hidden />
-        <span className="hidden sm:inline">Crear evento</span>
-      </Link>
-    </nav>
-  );
+export function NavLinks({profile}:{profile:string}) {
+  const path=usePathname();
+  return <nav className="flex items-center gap-0.5 sm:gap-3" aria-label="Principal">
+    {[
+      {label:"Muro",href:"/",active:path==="/"||path==="/explorar"},
+      {label:"Calendario",href:"/mi-agenda",active:path==="/mi-agenda"},
+      {label:"Perfil",href:profile,active:path===profile},
+    ].map(({label,href,active})=>
+      <Link key={label} href={href} aria-current={active?"page":undefined}
+        className={`rounded-full px-1.5 py-2 text-xs sm:px-3 sm:text-sm ${active?"bg-accent-soft text-accent":"text-ink-muted hover:text-ink"}`}>
+        {label}
+      </Link>)}
+    <Link className="btn-primary ml-1 size-8 p-0 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5" href="/events/new" aria-label="Publicar un plan">
+      <Plus size={16}/><span className="hidden sm:inline">Publicar</span>
+    </Link>
+  </nav>;
 }

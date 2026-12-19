@@ -85,6 +85,7 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
     >
       {current ? (
         <Image
+          unoptimized
           src={current}
           alt=""
           fill
@@ -171,7 +172,7 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
 
             <div className="relative flex items-center justify-center rounded-lg bg-canvas p-2.5">
               <div className="relative h-[70vh] w-full">
-                <Image src={current} alt={title} fill className="object-contain" sizes="100vw" />
+                <Image src={current} alt={title} unoptimized fill className="object-contain" sizes="100vw" />
               </div>
               {multiple ? (
                 <>
@@ -209,7 +210,7 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
                       i === index ? "border-accent opacity-100" : "border-divider opacity-55",
                     )}
                   >
-                    <Image src={src} alt="" fill className="object-cover" sizes="52px" />
+                    <Image src={src} alt="" unoptimized fill className="object-cover" sizes="52px" />
                   </button>
                 ))}
               </div>

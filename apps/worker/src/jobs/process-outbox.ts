@@ -3,19 +3,14 @@ import { getSupabase, type OutboxJob } from "../lib/supabase.js";
 import { log } from "../lib/logger.js";
 import { loadConfig } from "../config.js";
 import { regenerateOccurrences } from "./regenerate-occurrences.js";
-import { syncGoogleCalendar } from "./google-sync.js";
+import { syncCalendar } from "./google-sync.js";
 import { enqueueBirthdayReminders } from "./birthday-reminders.js";
 
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_SECONDS = 30;
 
 const regeneratePayload = z.object({ eventId: z.string().uuid() });
-const googleSyncPayload = z.object({
-  connectionId: z.string().uuid(),
-  syncId: z.string().uuid().optional(),
-  rsvpId: z.string().uuid().optional(),
-  externalEventId: z.string().optional(),
-});
+const calendarPayload = z.object({ connectionId: z.string().uuid() }).strict();
 const emailPayload = z.object({
   kind: z.string(),
   userId: z.string().uuid(),
@@ -29,13 +24,13 @@ export async function claimPendingJobs(limit?: number): Promise<OutboxJob[]> {
   const batchSize = limit ?? loadConfig().WORKER_BATCH_SIZE;
   const now = new Date().toISOString();
 
-  const { data: pending, error } = await supabase
+  const query = supabase
     .from("outbox_jobs")
     .select("*")
     .eq("status", "pending")
-    .lte("run_after", now)
-    .order("run_after", { ascending: true })
-    .limit(batchSize);
+    .lte("run_after", now);
+  if (loadConfig().CALENDAR_SYNC_ENABLED === false) query.neq("job_type", "calendar_sync");
+  const { data: pending, error } = await query.order("run_after", { ascending: true }).limit(batchSize);
 
   if (error) throw new Error(error.message);
   if (!pending?.length) return [];
@@ -108,19 +103,8 @@ export async function processJob(job: OutboxJob): Promise<void> {
       await regenerateOccurrences(eventId);
       break;
     }
-    case "google_sync_create": {
-      const payload = googleSyncPayload.parse(job.payload);
-      await syncGoogleCalendar("create", payload);
-      break;
-    }
-    case "google_sync_update": {
-      const payload = googleSyncPayload.parse(job.payload);
-      await syncGoogleCalendar("update", payload);
-      break;
-    }
-    case "google_sync_delete": {
-      const payload = googleSyncPayload.parse(job.payload);
-      await syncGoogleCalendar("delete", payload);
+    case "calendar_sync": {
+      await syncCalendar(calendarPayload.parse(job.payload).connectionId);
       break;
     }
     case "send_reminder_email": {
@@ -136,7 +120,14 @@ export async function processJob(job: OutboxJob): Promise<void> {
   }
 }
 
+let nextRecovery = 0;
+
 export async function processOutboxOnce(): Promise<{ processed: number; failed: number }> {
+  if (loadConfig().CALENDAR_SYNC_ENABLED && Date.now() >= nextRecovery) {
+    nextRecovery = Date.now() + 60_000;
+    const { error } = await getSupabase().rpc("calendar_recover");
+    if (error) log("warn", "No se pudo recuperar la cola de calendarios");
+  }
   const jobs = await claimPendingJobs();
   if (jobs.length === 0) return { processed: 0, failed: 0 };
 

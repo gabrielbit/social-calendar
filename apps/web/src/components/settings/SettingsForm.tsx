@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { LogOut, Save } from "lucide-react";
 import { BirthdayVisibilitySchema, type AgentProvider } from "@agenda/domain";
-import { clientApiGet, clientApiPatch } from "@/lib/api-client";
+import { clientApiPatch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
-import { GoogleCalendarIcon } from "@/components/icons/GoogleCalendarIcon";
+import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { AgentMark } from "@/components/agent/AgentMark";
 
@@ -49,7 +49,6 @@ const PROVIDER_OPTIONS: { value: AgentProvider; label: string }[] = [
 export function SettingsForm({
   profile,
   prefs,
-  googleConnected,
   agentEnabled = false,
 }: SettingsFormProps) {
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
@@ -81,18 +80,6 @@ export function SettingsForm({
       const supabase = createClient();
       await supabase.auth.signOut();
       window.location.href = "/auth/login";
-    });
-  }
-
-  function handleGoogleConnect() {
-    startTransition(async () => {
-      setError(null);
-      try {
-        const { url } = await clientApiGet<{ url: string }>("/calendar/google/connect");
-        window.location.href = url;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "No se pudo iniciar Google Calendar");
-      }
     });
   }
 
@@ -291,21 +278,7 @@ export function SettingsForm({
         </label>
       </fieldset>
 
-      <div className="rounded-2xl border border-border bg-surface p-4">
-        <p className="text-sm font-medium text-ink">Google Calendar</p>
-        <p className="mt-1 text-xs text-ink-muted">
-          Sincronizá eventos marcados como «Voy» en un calendario secundario.
-        </p>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={handleGoogleConnect}
-          className="btn-secondary mt-3 text-sm"
-        >
-          <GoogleCalendarIcon className="size-4" />
-          {googleConnected ? "Reconectar Google Calendar" : "Conectar Google Calendar"}
-        </button>
-      </div>
+      <CalendarSettings />
 
       {agentEnabled && (
         <div className="rounded-2xl border border-agent/30 bg-agent-soft/40 p-4">

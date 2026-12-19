@@ -23,9 +23,9 @@ export function rememberedSection(): string {
 }
 
 export function returnToLabel(path: string): string {
-  if (path === "/" || path.startsWith("/?")) return "Volver al calendario";
+  if (path === "/" || path.startsWith("/?")) return "Volver al Muro";
   if (path.startsWith("/explorar")) return "Volver a explorar";
-  if (path.startsWith("/mi-agenda")) return "Volver a la lista";
+  if (path.startsWith("/mi-agenda")) return "Volver al calendario";
   if (path.startsWith("/a/")) return "Volver a la agenda";
   if (path.startsWith("/e/")) return "Volver al evento";
   if (path.startsWith("/settings")) return "Volver a ajustes";

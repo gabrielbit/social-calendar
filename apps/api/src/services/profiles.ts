@@ -9,10 +9,11 @@ import {
   normalizeWhatsAppPhone,
 } from "@agenda/domain";
 import { z } from "zod";
-import { createServiceClient } from "../lib/supabase.js";
+import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOwnerProfile, toPublicProfile, type OwnerProfileDto, type PublicProfileDto } from "../lib/mappers.js";
 
 const UpdateProfileSchema = CreateProfileSchema.partial().extend({
+  isPrivate: z.boolean().optional(),
   avatarUrl: z.string().url().nullable().optional(),
   coverUrl: z.string().url().nullable().optional(),
   publicLocation: z.string().max(200).nullable().optional(),
@@ -141,7 +142,7 @@ export async function ensureOnboarding(userId: string, input: CreateProfileInput
   return toOwnerProfile(profile);
 }
 
-export async function updateProfile(userId: string, input: UpdateProfileInput): Promise<OwnerProfileDto> {
+export async function updateProfile(userId: string, input: UpdateProfileInput) {
   const db = createServiceClient();
   const parsed = UpdateProfileSchema.parse(input);
 
@@ -149,6 +150,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput): 
     updated_at: new Date().toISOString(),
   };
 
+  if (parsed.isPrivate !== undefined) patch.is_private = parsed.isPrivate;
   if (parsed.displayName !== undefined) patch.display_name = parsed.displayName;
   if (parsed.slug !== undefined) patch.slug = parsed.slug;
   if (parsed.profileType !== undefined) patch.profile_type = parsed.profileType;
@@ -166,7 +168,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput): 
   const { data, error } = await db.from("profiles").update(patch).eq("id", userId).select("*").single();
   if (error || !data) throw new Error(error?.message ?? "Failed to update profile");
 
-  return toOwnerProfile(data);
+  return { ...toOwnerProfile(data), isPrivate: data.is_private };
 }
 
 export async function updatePreferences(
@@ -212,20 +214,21 @@ export async function updatePreferences(
   };
 }
 
-export async function getOwnerProfile(userId: string): Promise<OwnerProfileDto | null> {
+export async function getOwnerProfile(userId: string) {
   const db = createServiceClient();
   const { data, error } = await db.from("profiles").select("*").eq("id", userId).is("deleted_at", null).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  return toOwnerProfile(data);
+  return { ...toOwnerProfile(data), isPrivate: data.is_private };
 }
 
 export async function getPublicProfile(
   slugInput: string,
-  viewerId?: string,
-): Promise<PublicProfileDto | null> {
+  viewer?: { id: string; jwt: string },
+): Promise<(PublicProfileDto & { isPrivate: boolean }) | null> {
   const slug = SlugSchema.parse(slugInput);
-  const db = createServiceClient();
+  // La vista se evalúa con auth.uid(); service_role sin JWT sólo ve identidad.
+  const db = viewer ? createUserClient(viewer.jwt) : createServiceClient();
 
   const { data, error } = await db
     .from("profiles_public")
@@ -236,40 +239,9 @@ export async function getPublicProfile(
   if (error) throw new Error(error.message);
   if (!data) return null;
 
-  const isOwner = Boolean(viewerId) && viewerId === data.id;
-  if (isOwner && viewerId) {
-    const owner = await getOwnerProfile(viewerId);
-    return owner;
-  }
-
-  let includeBirthday = data.birthday_visibility === "public";
-  if (!includeBirthday && viewerId && data.birthday_visibility === "followers") {
-    const { data: follow } = await db
-      .from("follows")
-      .select("follower_id")
-      .eq("follower_id", viewerId)
-      .eq("following_id", data.id)
-      .maybeSingle();
-    includeBirthday = Boolean(follow);
-  }
-
-  return toPublicProfile(
-    {
-      ...data,
-      display_name: data.display_name,
-      profile_type: data.profile_type,
-      avatar_url: data.avatar_url,
-      cover_url: data.cover_url,
-      public_location: data.public_location,
-      default_event_visibility: data.default_event_visibility,
-      birthday_month: includeBirthday ? data.birthday_month : null,
-      birthday_day: includeBirthday ? data.birthday_day : null,
-      birthday_visibility: data.birthday_visibility,
-      instagram_handle: data.instagram_handle,
-      whatsapp_phone: data.whatsapp_phone,
-      contact_email: data.contact_email,
-      allow_contact: data.allow_contact,
-    },
-    { includeBirthday },
-  );
+  if (viewer && viewer.id === data.id) return getOwnerProfile(viewer.id);
+  return {
+    ...toPublicProfile(data, { includeBirthday: true }),
+    isPrivate: data.is_private,
+  };
 }

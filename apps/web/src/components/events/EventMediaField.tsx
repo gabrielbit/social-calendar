@@ -7,6 +7,7 @@ import {
   MAX_EVENT_IMAGES,
   uploadEventImage,
 } from "@/lib/media";
+import { profileMediaUrl } from "@/lib/profile-media";
 
 type EventMediaFieldProps = {
   images: string[];
@@ -86,7 +87,7 @@ export function EventMediaField({ images, onChange, onError, onBusyChange }: Eve
           {images.map((src, index) => (
             <li key={src} className="relative overflow-hidden rounded-2xl border border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt="" className="aspect-[4/3] w-full object-cover" />
+              <img src={profileMediaUrl(src)} alt="" className="aspect-[4/3] w-full object-cover" />
               <p className="absolute left-2 top-2 rounded-full bg-canvas/80 px-2 py-0.5 text-[11px] text-ink">
                 {index === 0 ? "Principal" : `${index + 1}`}
               </p>

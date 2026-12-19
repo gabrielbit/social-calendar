@@ -1,6 +1,6 @@
 import { AgendaSourceSchema, type AgendaSourceInput } from "@agenda/domain";
 import { z } from "zod";
-import { createServiceClient } from "../lib/supabase.js";
+import { createServiceClient, createUserClient } from "../lib/supabase.js";
 
 const PinEventSchema = z.object({
   agendaId: z.string().uuid(),
@@ -12,36 +12,24 @@ const BlockAggregationSchema = z.object({
   blockedProfileId: z.string().uuid(),
 });
 
-export async function followProfile(followerId: string, followingId: string) {
-  if (followerId === followingId) throw new Error("Cannot follow yourself");
-  const db = createServiceClient();
-
-  const { error } = await db.from("follows").insert({
-    follower_id: followerId,
-    following_id: followingId,
+export async function changeFollow(
+  actorId: string,
+  otherId: string,
+  action: "follow" | "unfollow" | "accept" | "reject" | "remove",
+) {
+  const { data, error } = await createServiceClient().rpc("change_follow", {
+    p_actor: actorId,
+    p_other: otherId,
+    p_action: action,
   });
-
   if (error) throw new Error(error.message);
-  return { ok: true };
+  const status = z.enum(["following", "pending", "none"]).parse(data);
+  return { ok: true, status, pending: status === "pending", following: status === "following" };
 }
 
-export async function unfollowProfile(followerId: string, followingId: string) {
-  const db = createServiceClient();
-  const { error } = await db
-    .from("follows")
-    .delete()
-    .eq("follower_id", followerId)
-    .eq("following_id", followingId);
-
-  if (error) throw new Error(error.message);
-  return { ok: true };
-}
-
-export async function addAgendaSource(userId: string, agendaId: string, input: AgendaSourceInput) {
-  const db = createServiceClient();
+export async function addAgendaSource(jwt: string, agendaId: string, input: AgendaSourceInput) {
+  const db = createUserClient(jwt);
   const parsed = AgendaSourceSchema.parse(input);
-
-  await assertAgendaOwner(userId, agendaId);
 
   const { data, error } = await db
     .from("agenda_sources")
@@ -59,11 +47,9 @@ export async function addAgendaSource(userId: string, agendaId: string, input: A
   return mapAgendaSource(data);
 }
 
-export async function pinEvent(userId: string, input: unknown) {
-  const db = createServiceClient();
+export async function pinEvent(jwt: string, input: unknown) {
+  const db = createUserClient(jwt);
   const parsed = PinEventSchema.parse(input);
-
-  await assertAgendaOwner(userId, parsed.agendaId);
 
   const { data, error } = await db
     .from("agenda_event_pins")
@@ -102,13 +88,14 @@ export async function blockAggregation(userId: string, input: unknown) {
   return { ok: true };
 }
 
-export async function listFollowers(profileId: string) {
+export async function listFollowers(userId: string, pending = false) {
   const db = createServiceClient();
 
   const { data, error } = await db
-    .from("follows")
-    .select("follower_id, created_at, profiles:follower_id(id, slug, display_name, avatar_url)")
-    .eq("following_id", profileId)
+    .from(pending ? "follow_requests" : "follows")
+    .select("follower_id, created_at, profiles:profiles!follower_id!inner(id, slug, display_name, avatar_url)")
+    .eq("following_id", userId)
+    .is("profiles.deleted_at", null)
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(error.message);
@@ -135,18 +122,6 @@ export async function listFollowers(profileId: string) {
         : null,
     };
   });
-}
-
-async function assertAgendaOwner(userId: string, agendaId: string) {
-  const db = createServiceClient();
-  const { data, error } = await db
-    .from("agendas")
-    .select("owner_id")
-    .eq("id", agendaId)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  if (!data || data.owner_id !== userId) throw new Error("Forbidden");
 }
 
 function mapAgendaSource(row: Record<string, unknown>) {

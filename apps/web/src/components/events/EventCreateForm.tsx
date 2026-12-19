@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
 import { CreateEventSchema, DEFAULT_TIMEZONE, slugify } from "@agenda/domain";
 import { clientApiPatch, clientApiPost } from "@/lib/api-client";
 import { EventDateTimePicker } from "@/components/events/EventDateTimePicker";
@@ -10,12 +12,8 @@ import { RichTextEditor } from "@/components/events/RichTextEditor";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
 import { rememberedSection, safeReturnPath } from "@/lib/return-to";
-
-const VISIBILITIES = [
-  { value: "private", label: "Privado — solo vos" },
-  { value: "shared", label: "Compartido — visible, no incorporable" },
-  { value: "public", label: "Público — otros pueden sumarlo a su agenda" },
-] as const;
+import { clearGuestPlan, planTimes, readGuestPlan, saveGuestPlan } from "./quick-plan";
+import { RepostMatches } from "./RepostMatches";
 
 export type EventFormInitial = {
   id: string;
@@ -26,6 +24,10 @@ export type EventFormInitial = {
   endsAt: string;
   allDay: boolean;
   rrule: string;
+  timezone: string;
+  editorialStatus: "draft" | "published" | "cancelled";
+  locationMode: "physical" | "online" | "hybrid";
+  onlineUrl: string;
   locationLabel: string;
   siteUrl: string;
   ticketsUrl: string;
@@ -42,12 +44,8 @@ export type EventFormInitial = {
 
 type EventCreateFormProps = {
   defaultDate?: string;
-  defaultContact?: {
-    allowContact: boolean;
-    instagram: string;
-    whatsapp: string;
-    email: string;
-  };
+  publisher: { id: string; name: string; slug: string; isPrivate: boolean } | null;
+  defaultContact?: { allowContact: boolean; instagram: string; whatsapp: string; email: string };
   initial?: EventFormInitial;
   returnTo?: string | null;
 };
@@ -85,15 +83,33 @@ function intervalUnit(freq: RepeatFreq, interval: number): string {
 
 function initialRange(defaultDate?: string, initial?: EventFormInitial): { start: Date; end: Date } {
   if (initial) {
-    return { start: new Date(initial.startsAt), end: new Date(initial.endsAt) };
+    return {
+      start: toZonedTime(initial.startsAt, initial.timezone),
+      end: toZonedTime(initial.endsAt, initial.timezone),
+    };
   }
   const fromDay = defaultDate ? localDateAt(defaultDate, 19) : null;
-  const start = fromDay ?? nextHourStart();
+  const start = fromDay ?? nextHourStart(toZonedTime(new Date(), DEFAULT_TIMEZONE));
   return { start, end: new Date(start.getTime() + 3600000) };
 }
 
-export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo }: EventCreateFormProps) {
+export function EventCreateForm({ defaultDate, publisher, defaultContact, initial, returnTo }: EventCreateFormProps) {
   const router = useRouter();
+  const timezone = initial?.timezone ?? DEFAULT_TIMEZONE;
+  const [ready, setReady] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [visibility, setVisibility] = useState(initial?.visibility ?? "public");
+  const [locationMode, setLocationMode] = useState(initial?.locationMode ?? "physical");
+  const [siteUrl, setSiteUrl] = useState(initial?.siteUrl ?? "");
+  const [onlineUrl, setOnlineUrl] = useState(initial?.onlineUrl ?? "");
+  const online = locationMode === "online";
+  const audience =
+    visibility === "private" || initial?.editorialStatus === "draft"
+      ? "solo yo"
+      : publisher?.isPrivate
+        ? "mis seguidores aceptados"
+        : "cualquier persona, incluso sin cuenta";
   const explicitReturn = safeReturnPath(returnTo);
   const [leaveTo, setLeaveTo] = useState(explicitReturn ?? "/");
   const [error, setError] = useState<string | null>(null);
@@ -107,24 +123,45 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
   const [repeatInterval, setRepeatInterval] = useState(initialRepeat.interval);
   const [locationLabel, setLocationLabel] = useState(initial?.locationLabel ?? "");
   const [allowContact, setAllowContact] = useState(
-    initial?.allowContact ?? defaultContact?.allowContact ?? true,
+    initial?.allowContact ?? defaultContact?.allowContact ?? false,
   );
-  const [contactInstagram, setContactInstagram] = useState(
-    initial?.instagram ?? defaultContact?.instagram ?? "",
-  );
-  const [contactWhatsapp, setContactWhatsapp] = useState(
-    initial?.whatsapp ?? defaultContact?.whatsapp ?? "",
-  );
+  const [contactInstagram, setContactInstagram] = useState(initial?.instagram ?? defaultContact?.instagram ?? "");
+  const [contactWhatsapp, setContactWhatsapp] = useState(initial?.whatsapp ?? defaultContact?.whatsapp ?? "");
   const [contactEmail, setContactEmail] = useState(initial?.email ?? defaultContact?.email ?? "");
   const [isFree, setIsFree] = useState(Boolean(initial?.isFree));
   const [descriptionHtml, setDescriptionHtml] = useState(initial?.description ?? "");
   const isEdit = Boolean(initial);
-  const persistedId = useRef(initial?.id ?? null);
   const submitting = useRef(false);
+  const reviewingProfile = useRef(false);
 
   useEffect(() => {
     setLeaveTo(explicitReturn ?? rememberedSection());
   }, [explicitReturn]);
+
+  useEffect(() => {
+    function refreshPublisher() {
+      if (!reviewingProfile.current) return;
+      reviewingProfile.current = false;
+      router.refresh();
+    }
+    window.addEventListener("focus", refreshPublisher);
+    return () => window.removeEventListener("focus", refreshPublisher);
+  }, [router]);
+
+  useEffect(() => {
+    const draft = !isEdit && !defaultDate ? readGuestPlan() : null;
+    if (draft) {
+      setTitle(draft.title);
+      setLocationMode(draft.locationMode);
+      setLocationLabel(draft.locationLabel);
+      if (draft.locationMode === "online") setOnlineUrl(draft.link);
+      else setSiteUrl(draft.link);
+      setRange({ start: toZonedTime(draft.startsAt, timezone), end: toZonedTime(draft.endsAt, timezone) });
+      setAllDay(draft.allDay);
+      setRestored(true);
+    }
+    setReady(true);
+  }, [isEdit, defaultDate, timezone]);
 
   function destination(): string {
     const current = window.location.pathname;
@@ -146,55 +183,79 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const leave = submitter instanceof HTMLButtonElement && submitter.value === "leave";
 
-    const title = String(fd.get("title") ?? "").trim();
     const tagsRaw = String(fd.get("tags") ?? "");
     const nextEnd = ensureEndsAfterStart(startsAt, endsAt);
-
-    const payload = {
-      title,
-      slug: slugify(title) || undefined,
-      descriptionHtml: descriptionHtml.trim() || undefined,
-      visibility: String(fd.get("visibility") || "shared"),
-      editorialStatus: "published",
-      startsAt: startsAt.toISOString(),
-      endsAt: nextEnd.toISOString(),
-      allDay,
-      timezone: DEFAULT_TIMEZONE,
-      rrule: buildRrule(repeatFreq, repeatInterval),
-      locationMode: String(fd.get("locationMode") || "physical"),
-      locationLabel: locationLabel.trim() || null,
-      siteUrl: String(fd.get("siteUrl") ?? "") || null,
-      ticketsUrl: String(fd.get("ticketsUrl") ?? "") || null,
-      isFree,
-      priceLabel: isFree ? null : String(fd.get("priceLabel") ?? "").trim() || null,
-      coverImageUrl: images[0] ?? null,
-      tagSlugs: tagsRaw
-        .split(",")
-        .map((t) => slugify(t.trim()))
-        .filter(Boolean),
-      linkedBirthday: fd.get("linkedBirthday") === "on",
-      galleryUrls: images.slice(1),
-      language: "es",
-      allowContact,
-      contactInstagram: allowContact ? contactInstagram || null : null,
-      contactWhatsapp: allowContact ? contactWhatsapp || null : null,
-      contactEmail: allowContact ? contactEmail || null : null,
-    };
-
     try {
-      const parsed = CreateEventSchema.parse(payload);
-      const eventId = persistedId.current;
-      const result = eventId
-        ? await clientApiPatch<{ event: { id: string }; occurrences: { id: string }[] }>(
-            `/events/${eventId}`,
-            parsed,
-          )
-        : await clientApiPost<{ event: { id: string }; occurrences: { id: string }[] }>(
-            "/events",
-            parsed,
-          );
-      persistedId.current = result.event.id;
-      const first = result.occurrences[0];
+      if (!title.trim()) throw new Error("Escribí un título.");
+      const samePlace = locationLabel === initial?.locationLabel && locationMode === initial.locationMode;
+      if (!online && !locationLabel.trim() && !samePlace) throw new Error("Indicá el lugar o elegí online.");
+      if (!online && !samePlace && locationLabel.length > 300)
+        throw new Error("Usá hasta 300 caracteres para el lugar.");
+      const link = (online ? onlineUrl : siteUrl).trim();
+      if (link && !/^https?:\/\//i.test(link))
+        throw new Error("El enlace debe comenzar con https:// o http://.");
+      const times = planTimes(startsAt, nextEnd, allDay, timezone);
+      if (!publisher) {
+        saveGuestPlan({
+          title,
+          ...times,
+          allDay,
+          locationMode,
+          locationLabel: online ? "" : locationLabel,
+          link,
+        });
+        window.location.assign("/auth/login?next=/events/new");
+        return;
+      }
+      const sameRepeat =
+        initial && repeatFreq === initialRepeat.freq && repeatInterval === initialRepeat.interval;
+      const parsed = CreateEventSchema.parse({
+        title: title.trim(),
+        descriptionHtml: descriptionHtml.trim(),
+        visibility,
+        editorialStatus: initial?.editorialStatus ?? "published",
+        ...times,
+        allDay,
+        timezone,
+        rrule: sameRepeat ? initial.rrule || null : buildRrule(repeatFreq, repeatInterval),
+        locationMode,
+        locationLabel: samePlace ? undefined : online ? null : locationLabel.trim() || null,
+        onlineUrl: locationMode === "physical" ? null : onlineUrl.trim() || null,
+        siteUrl: siteUrl.trim() || null,
+        ticketsUrl: String(fd.get("ticketsUrl") ?? "") || null,
+        isFree,
+        priceLabel: isFree ? null : String(fd.get("priceLabel") ?? "").trim() || null,
+        coverImageUrl: images[0] ?? null,
+        tagSlugs: tagsRaw
+          .split(",")
+          .map((t) => slugify(t.trim()))
+          .filter(Boolean),
+        linkedBirthday: fd.get("linkedBirthday") === "on",
+        galleryUrls: images.slice(1),
+        allowContact,
+        contactInstagram: allowContact ? contactInstagram || null : null,
+        contactWhatsapp: allowContact ? contactWhatsapp || null : null,
+        contactEmail: allowContact ? contactEmail || null : null,
+      });
+      const payload = { ...parsed, publisher: { ...publisher, confirmed: true } };
+      type SaveResult = { occurrences: { id: string; cancelled: boolean; endsAt: string }[] };
+      let result: SaveResult;
+      if (!initial) {
+        result = await clientApiPost<SaveResult>("/events", payload);
+        if (restored) clearGuestPlan();
+      } else {
+        const unchangedDay =
+          allDay && initial.allDay && startsAt.getTime() === toZonedTime(initial.startsAt, timezone).getTime();
+        result = await clientApiPatch<SaveResult>(`/events/${initial.id}`, {
+          ...payload,
+          language: undefined,
+          startsAt: unchangedDay ? undefined : times.startsAt,
+          endsAt: unchangedDay ? undefined : times.endsAt,
+        });
+      }
+      const first =
+        result.occurrences.find((o) => !o.cancelled && Date.parse(o.endsAt) > Date.now()) ??
+        result.occurrences[0];
       if (leave || !first) {
         leaveForm();
         return;
@@ -205,10 +266,6 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
       submitting.current = false;
       setLoading(false);
       const message = err instanceof Error ? err.message : "";
-      if (message.includes("events_agenda_id_slug_key")) {
-        setError("Ese evento ya se publicó. Salí y volvé a entrar para editarlo.");
-        return;
-      }
       setError(message || (isEdit ? "No se pudo guardar el evento" : "No se pudo crear el evento"));
     }
   }
@@ -216,7 +273,7 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
   function handleStartChange(next: Date) {
     setRange((current) => ({
       start: next,
-      end: ensureEndsAfterStart(next, current.end),
+      end: new Date(next.getTime() + Math.max(60_000, current.end.getTime() - current.start.getTime())),
     }));
   }
 
@@ -227,8 +284,33 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
     }));
   }
 
+  function toggleOnline(checked: boolean) {
+    if (!initial) {
+      setSiteUrl(checked ? "" : onlineUrl);
+      setOnlineUrl(checked ? siteUrl : "");
+    }
+    setLocationMode(checked ? "online" : initial?.locationMode === "hybrid" ? "hybrid" : "physical");
+  }
+
+  if (!ready) return <p className="text-sm text-ink-muted">Preparando el formulario…</p>;
+
   return (
     <form onSubmit={onSubmit} className="mx-auto max-w-xl space-y-5">
+      {restored && (
+        <p role="status" className="flex justify-between gap-3 text-sm text-ink-muted">
+          Recuperamos tu borrador. Todavía no se publicó.
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              clearGuestPlan();
+              window.location.reload();
+            }}
+          >
+            Descartar
+          </button>
+        </p>
+      )}
       <div>
         <label htmlFor="title" className="mb-1.5 block text-sm text-ink-muted">
           Título
@@ -237,34 +319,27 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
           id="title"
           name="title"
           required
+          maxLength={200}
           className="input-field"
-          placeholder="Clase de yoga al atardecer"
-          defaultValue={initial?.title}
+          placeholder="Clase abierta de danza"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
         />
       </div>
 
-      <EventMediaField
-        images={images}
-        onChange={setImages}
-        onError={setError}
-        onBusyChange={setUploading}
-      />
+      {publisher && (
+        <EventMediaField images={images} onChange={setImages} onError={setError} onBusyChange={setUploading} />
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <EventDateTimePicker
           id="startsAt"
-          label="Inicio"
+          label={allDay ? "Fecha" : "Inicio"}
           value={startsAt}
           allDay={allDay}
           onChange={handleStartChange}
         />
-        <EventDateTimePicker
-          id="endsAt"
-          label="Fin"
-          value={endsAt}
-          allDay={allDay}
-          onChange={handleEndChange}
-        />
+        {!allDay && <EventDateTimePicker id="endsAt" label="Fin" value={endsAt} onChange={handleEndChange} />}
       </div>
 
       <label className="flex items-center gap-2 text-sm">
@@ -272,223 +347,298 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
           type="checkbox"
           className="rounded border-border"
           checked={allDay}
-          onChange={(event) => setAllDay(event.target.checked)}
+          onChange={(event) => {
+            setAllDay(event.target.checked);
+            if (!event.target.checked)
+              setRange({ start: startsAt, end: new Date(startsAt.getTime() + 3_600_000) });
+          }}
         />
         Todo el día
       </label>
 
-      <div>
-        <label htmlFor="locationLabel" className="mb-1.5 block text-sm text-ink-muted">
-          Lugar
-        </label>
-        <LocationAutocomplete
-          id="locationLabel"
-          name="locationLabel"
-          value={locationLabel}
-          onChange={setLocationLabel}
-          placeholder="Bar, plaza o dirección"
-        />
-      </div>
+      {!isEdit && <RepostMatches title={title} day={format(startsAt, "yyyy-MM-dd")} />}
 
-      <div>
-        <label htmlFor="visibility" className="mb-1.5 block text-sm text-ink-muted">
-          Visibilidad
-        </label>
-        <select id="visibility" name="visibility" className="input-field" defaultValue={initial?.visibility ?? "shared"}>
-          {VISIBILITIES.map((v) => (
-            <option key={v.value} value={v.value}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="description" className="mb-1.5 block text-sm text-ink-muted">
-          Descripción
-        </label>
-        <RichTextEditor
-          id="description"
-          value={descriptionHtml}
-          onChange={setDescriptionHtml}
-          placeholder="Contá de qué se trata… Podés pegar texto con formato."
-        />
-      </div>
-
-      <div>
-        <label htmlFor="tags" className="mb-1.5 block text-sm text-ink-muted">
-          Tags (separados por coma)
-        </label>
-        <input
-          id="tags"
-          name="tags"
-          className="input-field"
-          placeholder="yoga, pilates"
-          defaultValue={initial?.tags}
-        />
-      </div>
-
-      <div className={repeatFreq === "none" ? "" : "grid gap-4 sm:grid-cols-2"}>
-        <div>
-          <label htmlFor="repeatFreq" className="mb-1.5 block text-sm text-ink-muted">
-            Se repite
-          </label>
-          <select
-            id="repeatFreq"
-            className="input-field"
-            value={repeatFreq}
-            onChange={(event) => setRepeatFreq(event.target.value as RepeatFreq)}
-          >
-            {REPEAT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {repeatFreq !== "none" ? (
-          <div>
-            <label htmlFor="repeatInterval" className="mb-1.5 block text-sm text-ink-muted">
-              Cada
+      <div className="flex flex-wrap items-end gap-3">
+        {!online && (
+          <div className="min-w-48 flex-1">
+            <label htmlFor="locationLabel" className="mb-1.5 block text-sm text-ink-muted">
+              Lugar
             </label>
-            <div className="flex items-center gap-2">
-              <select
-                id="repeatInterval"
+            {publisher ? (
+              <LocationAutocomplete
+                id="locationLabel"
+                name="locationLabel"
+                value={locationLabel}
+                onChange={setLocationLabel}
+                placeholder="Bar, plaza o dirección"
+              />
+            ) : (
+              <input
+                id="locationLabel"
                 className="input-field"
-                value={repeatInterval}
-                onChange={(event) => setRepeatInterval(Number(event.target.value))}
+                required
+                maxLength={300}
+                value={locationLabel}
+                onChange={(e) => setLocationLabel(e.target.value)}
+                placeholder="Bar, plaza o dirección"
+              />
+            )}
+          </div>
+        )}
+        <label className="flex items-center gap-2 py-2 text-sm">
+          <input type="checkbox" checked={online} onChange={(e) => toggleOnline(e.target.checked)} />
+          Online
+        </label>
+      </div>
+
+      {!publisher && (
+        <label className="block text-sm text-ink-muted">
+          {online ? "Enlace de acceso (opcional)" : "Enlace (opcional)"}
+          <input
+            type="url"
+            maxLength={2048}
+            className="input-field mt-1.5"
+            value={online ? onlineUrl : siteUrl}
+            onChange={(e) => (online ? setOnlineUrl(e.target.value) : setSiteUrl(e.target.value))}
+            placeholder="https://…"
+          />
+        </label>
+      )}
+
+      {publisher && (
+        <>
+          <div>
+            <label htmlFor="visibility" className="mb-1.5 block text-sm text-ink-muted">
+              Visibilidad
+            </label>
+            <select
+              id="visibility"
+              className="input-field"
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value)}
+            >
+              <option value="public">
+                {publisher.isPrivate
+                  ? "Seguidores aceptados"
+                  : "Público — otros pueden repostearlo y sumarlo a su agenda"}
+              </option>
+              {initial?.visibility === "shared" && (
+                <option value="shared">Compartido — visible, sin repost</option>
+              )}
+              <option value="private">Privado — solo vos</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="description" className="mb-1.5 block text-sm text-ink-muted">
+              Descripción
+            </label>
+            <RichTextEditor
+              id="description"
+              value={descriptionHtml}
+              onChange={setDescriptionHtml}
+              placeholder="Contá de qué se trata… Podés pegar texto con formato."
+            />
+          </div>
+
+          <div>
+            <label htmlFor="tags" className="mb-1.5 block text-sm text-ink-muted">
+              Tags (separados por coma)
+            </label>
+            <input id="tags" name="tags" className="input-field" placeholder="yoga, pilates" defaultValue={initial?.tags} />
+          </div>
+
+          <div className={repeatFreq === "none" ? "" : "grid gap-4 sm:grid-cols-2"}>
+            <div>
+              <label htmlFor="repeatFreq" className="mb-1.5 block text-sm text-ink-muted">
+                Se repite
+              </label>
+              <select
+                id="repeatFreq"
+                className="input-field"
+                value={repeatFreq}
+                onChange={(event) => setRepeatFreq(event.target.value as RepeatFreq)}
               >
-                {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
-                  <option key={value} value={value}>
-                    {value}
+                {REPEAT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
                   </option>
                 ))}
               </select>
-              <span className="shrink-0 text-sm text-ink-muted">{intervalUnit(repeatFreq, repeatInterval)}</span>
             </div>
+            {repeatFreq !== "none" ? (
+              <div>
+                <label htmlFor="repeatInterval" className="mb-1.5 block text-sm text-ink-muted">
+                  Cada
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    id="repeatInterval"
+                    className="input-field"
+                    value={repeatInterval}
+                    onChange={(event) => setRepeatInterval(Number(event.target.value))}
+                  >
+                    {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="shrink-0 text-sm text-ink-muted">
+                    {intervalUnit(repeatFreq, repeatInterval)}
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="siteUrl" className="mb-1.5 block text-sm text-ink-muted">
-            Sitio web
-          </label>
-          <input
-            id="siteUrl"
-            name="siteUrl"
-            type="url"
-            className="input-field"
-            placeholder="https://..."
-            defaultValue={initial?.siteUrl}
-          />
-        </div>
-        <div>
-          <label htmlFor="ticketsUrl" className="mb-1.5 block text-sm text-ink-muted">
-            Link para comprar entradas
-          </label>
-          <input
-            id="ticketsUrl"
-            name="ticketsUrl"
-            type="url"
-            className="input-field"
-            placeholder="https://passline.com/..."
-            defaultValue={initial?.ticketsUrl}
-          />
-          <p className="mt-1 text-pretty text-xs text-ink-faint">
-            URL de Passline, Eventbrite u otro vendedor. Dejalo vacío si no hay venta.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="priceLabel" className="mb-1.5 block text-sm text-ink-muted">
-            Precio
-          </label>
-          <input
-            id="priceLabel"
-            name="priceLabel"
-            className="input-field"
-            placeholder="$7.000 la clase"
-            defaultValue={initial?.priceLabel}
-            disabled={isFree}
-            autoComplete="off"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm sm:mt-8">
-          <input
-            type="checkbox"
-            className="rounded border-border"
-            checked={isFree}
-            onChange={(event) => setIsFree(event.target.checked)}
-          />
-          Gratis
-        </label>
-      </div>
-
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="linkedBirthday"
-          className="rounded border-border"
-          defaultChecked={initial?.linkedBirthday}
-        />
-        Fiesta de cumpleaños (este año)
-      </label>
-
-      <fieldset className="space-y-3 rounded-2xl border border-border p-4">
-        <legend className="px-1 text-sm text-ink-muted">Contacto de este evento</legend>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={allowContact}
-            onChange={(e) => setAllowContact(e.target.checked)}
-          />
-          Que puedan contactar por este evento
-        </label>
-        <p className="text-pretty text-xs text-ink-faint">
-          Por defecto van tus datos de perfil. Si el evento no es tuyo, cambiá el Instagram, el
-          WhatsApp o el email, o desmarcá el contacto.
-        </p>
-        {allowContact ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm sm:col-span-2">
-              <span className="text-ink-muted">Instagram</span>
+            <label className="block text-sm text-ink-muted">
+              {online ? "Enlace de acceso" : "Sitio web"}
               <input
-                className="input-field mt-1"
-                value={contactInstagram}
-                onChange={(e) => setContactInstagram(e.target.value)}
-                placeholder="@usuario"
+                type="url"
+                maxLength={2048}
+                className="input-field mt-1.5"
+                placeholder="https://..."
+                value={online ? onlineUrl : siteUrl}
+                onChange={(e) => (online ? setOnlineUrl(e.target.value) : setSiteUrl(e.target.value))}
+              />
+            </label>
+            <div>
+              <label htmlFor="ticketsUrl" className="mb-1.5 block text-sm text-ink-muted">
+                Link para comprar entradas
+              </label>
+              <input
+                id="ticketsUrl"
+                name="ticketsUrl"
+                type="url"
+                className="input-field"
+                placeholder="https://passline.com/..."
+                defaultValue={initial?.ticketsUrl}
+              />
+              <p className="mt-1 text-pretty text-xs text-ink-faint">
+                URL de Passline, Eventbrite u otro vendedor. Dejalo vacío si no hay venta.
+              </p>
+            </div>
+            {(online || locationMode === "hybrid") && (
+              <label className="block text-sm text-ink-muted">
+                {online ? "Sitio web" : "Enlace de acceso"}
+                <input
+                  type="url"
+                  className="input-field mt-1.5"
+                  placeholder="https://..."
+                  value={online ? siteUrl : onlineUrl}
+                  onChange={(e) => (online ? setSiteUrl(e.target.value) : setOnlineUrl(e.target.value))}
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="priceLabel" className="mb-1.5 block text-sm text-ink-muted">
+                Precio
+              </label>
+              <input
+                id="priceLabel"
+                name="priceLabel"
+                className="input-field"
+                placeholder="$7.000 la clase"
+                defaultValue={initial?.priceLabel}
+                disabled={isFree}
                 autoComplete="off"
               />
-            </label>
-            <label className="block text-sm">
-              <span className="text-ink-muted">WhatsApp</span>
+            </div>
+            <label className="flex items-center gap-2 text-sm sm:mt-8">
               <input
-                className="input-field mt-1"
-                value={contactWhatsapp}
-                onChange={(e) => setContactWhatsapp(e.target.value)}
-                placeholder="+54 9 11 1234-5678"
-                inputMode="tel"
+                type="checkbox"
+                className="rounded border-border"
+                checked={isFree}
+                onChange={(event) => setIsFree(event.target.checked)}
               />
-            </label>
-            <label className="block text-sm">
-              <span className="text-ink-muted">Email</span>
-              <input
-                type="email"
-                className="input-field mt-1"
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
-                placeholder="hola@ejemplo.com"
-              />
+              Gratis
             </label>
           </div>
-        ) : null}
-      </fieldset>
 
-      <input type="hidden" name="locationMode" value="physical" />
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="linkedBirthday"
+              className="rounded border-border"
+              defaultChecked={initial?.linkedBirthday}
+            />
+            Fiesta de cumpleaños (este año)
+          </label>
+
+          <fieldset className="space-y-3 rounded-2xl border border-border p-4">
+            <legend className="px-1 text-sm text-ink-muted">Contacto de este evento</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={allowContact} onChange={(e) => setAllowContact(e.target.checked)} />
+              Que puedan contactar por este evento
+            </label>
+            <p className="text-pretty text-xs text-ink-faint">
+              Por defecto van tus datos de perfil. Si el evento no es tuyo, cambiá el Instagram, el WhatsApp o el
+              email, o desmarcá el contacto.
+            </p>
+            {allowContact ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm sm:col-span-2">
+                  <span className="text-ink-muted">Instagram</span>
+                  <input
+                    className="input-field mt-1"
+                    value={contactInstagram}
+                    onChange={(e) => setContactInstagram(e.target.value)}
+                    placeholder="@usuario"
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-ink-muted">WhatsApp</span>
+                  <input
+                    className="input-field mt-1"
+                    value={contactWhatsapp}
+                    onChange={(e) => setContactWhatsapp(e.target.value)}
+                    placeholder="+54 9 11 1234-5678"
+                    inputMode="tel"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-ink-muted">Email</span>
+                  <input
+                    type="email"
+                    className="input-field mt-1"
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="hola@ejemplo.com"
+                  />
+                </label>
+              </div>
+            ) : null}
+          </fieldset>
+
+          <p className="text-xs text-ink-muted">
+            Publicás como <strong>{publisher.name}</strong> · /a/{publisher.slug} · Lo ve: {audience}.{" "}
+            <a
+              href="/settings"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+              onClick={() => {
+                reviewingProfile.current = true;
+              }}
+            >
+              Revisar perfil
+            </a>
+          </p>
+        </>
+      )}
+
+      {!publisher && (
+        <p className="text-sm text-ink-muted">
+          Guardaremos el borrador en este navegador durante 24 horas. Al entrar vas a poder sumar fotos,
+          descripción y precio antes de publicar.
+        </p>
+      )}
 
       {error ? (
         <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-400" role="alert">
@@ -498,41 +648,36 @@ export function EventCreateForm({ defaultDate, defaultContact, initial, returnTo
 
       <div className="flex flex-col gap-2 sm:flex-row">
         {isEdit ? (
-          <button
-            type="button"
-            className="btn-secondary sm:w-auto"
-            onClick={leaveForm}
-            disabled={loading || uploading}
-          >
+          <button type="button" className="btn-secondary sm:w-auto" onClick={leaveForm} disabled={loading || uploading}>
             Cancelar
           </button>
         ) : null}
-        <button
-          type="submit"
-          name="intent"
-          value="stay"
-          className="btn-primary flex-1"
-          disabled={loading || uploading}
-        >
+        <button type="submit" name="intent" value="stay" className="btn-primary flex-1" disabled={loading || uploading}>
           {loading || uploading
             ? uploading
               ? "Subiendo imagen…"
               : isEdit
                 ? "Guardando…"
-                : "Publicando…"
+                : publisher
+                  ? "Publicando…"
+                  : "Guardando borrador…"
             : isEdit
               ? "Guardar cambios"
-              : "Publicar"}
+              : publisher
+                ? "Publicar"
+                : "Entrar para publicar"}
         </button>
-        <button
-          type="submit"
-          name="intent"
-          value="leave"
-          className="btn-secondary flex-1"
-          disabled={loading || uploading}
-        >
-          {isEdit ? "Guardar y salir" : "Publicar y salir"}
-        </button>
+        {publisher && (
+          <button
+            type="submit"
+            name="intent"
+            value="leave"
+            className="btn-secondary flex-1"
+            disabled={loading || uploading}
+          >
+            {isEdit ? "Guardar y salir" : "Publicar y salir"}
+          </button>
+        )}
       </div>
     </form>
   );

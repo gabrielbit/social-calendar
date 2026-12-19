@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Danza · Prototipo de prueba · Agenda Comunidad</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #0c0a16; --surface: #16132a; --ink: #f4f2ff; --muted: #9b97b8;
+      --accent: #9b87f5; --light: #b5a6ff; --soft: #9b87f524; --border: #9b87f529;
+      font: 16px/1.45 "DM Sans", system-ui, sans-serif;
+      color: var(--ink); background: var(--canvas);
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse 95% 260px at top, #9b87f533, transparent 72%) }
+    header, nav, main { width: min(100%, 35rem); margin-inline: auto; padding-inline: 1rem }
+    header, nav { background: #0c0a16f5; z-index: 1 }
+    header { position: sticky; top: 0; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--border) }
+    nav { position: fixed; inset: auto 0 0; border-top: 1px solid var(--border); display: flex; padding-block: .45rem calc(.45rem + env(safe-area-inset-bottom)) }
+    nav button { flex: 1; border: none; padding-inline: .3rem; color: var(--muted) }
+    main { padding-block: 1.2rem calc(7rem + env(safe-area-inset-bottom)); overflow-wrap: anywhere }
+    h1, h2, h3, p { margin: 0 }
+    h1 { font-size: 1.85rem; font-weight: 600; letter-spacing: -.04em }
+    h2 { font-size: 1.24rem; letter-spacing: -.02em }
+    h3 { font-size: 1rem }
+    p, small { color: var(--muted); font-size: .89rem }
+    small, .label { font-size: .8rem }
+    .label { color: var(--light); font-weight: 600 }
+    .test { font-size: .75rem; color: #d2cefd; padding: .24rem 0; text-align: center; background: var(--soft); border-radius: .5rem }
+    .brand::before { content: ""; display: inline-block; vertical-align: middle; margin-right: .5rem; width: .67rem; height: .67rem; border: .5rem solid var(--surface); background: var(--accent); border-radius: .55rem }
+    .brand { margin-right: auto; font-size: .93rem }
+    .line { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem }
+    .between { justify-content: space-between }
+    .stack { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr) }
+    header .line { padding-block: .35rem }
+    button, select {
+      font: inherit; font-size: .88rem; font-weight: 500; color: inherit;
+      cursor: pointer; background: transparent; min-height: 44px; max-width: 100%;
+      padding: .5rem .84rem; border: 1px solid var(--border); border-radius: 2rem;
+      touch-action: manipulation;
+    }
+    select { display: block; width: 100%; margin-top: .3rem; background: var(--canvas); border-radius: .75rem; font-size: 1rem }
+    button:hover { border-color: var(--accent) }
+    :focus-visible { outline: 2px solid var(--light); outline-offset: 2px }
+    .primary { background: var(--ink); color: var(--canvas) }
+    [aria-pressed=true], [aria-current=page], .on { color: var(--light); background: var(--soft) }
+    .link { padding: .25rem .3rem; border: none; color: var(--light) }
+    .panel, article, dialog { border-radius: 1rem; border: 1px solid var(--border); background: var(--surface); padding: 1rem }
+    .notice { background: #2b2741; border-color: #9b87f580 }
+    .event { display: flex; align-items: flex-start; gap: .7rem; width: 100%; text-align: left; padding: 0; border: none; border-radius: .4rem }
+    .event strong { display: block; font-size: 1.02rem; font-weight: 600 }
+    .event small { display: block; margin-top: .18rem; font-size: .86rem }
+    .tile {
+      flex: none; width: 3.6rem; aspect-ratio: 1; border-radius: .75rem; display: grid;
+      place-content: center; text-align: center; color: #f5f4ff; background: linear-gradient(140deg, #5d5294, #2b2741);
+      font-variant-numeric: tabular-nums; line-height: 1.3;
+    }
+    .tile b { font-size: .75rem; font-weight: 500 }
+    .actions { border-top: 1px solid var(--border); margin-top: .72rem; padding-top: .5rem }
+    .actions button { display: inline-flex; gap: .38rem; align-items: center; justify-content: center; min-width: 44px; padding-inline: .64rem }
+    svg { width: 1.25rem; height: 1.25rem; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round }
+    [aria-pressed=true] .heart { fill: currentColor }
+    article > p { margin-top: .48rem }
+    dialog { color: inherit; width: min(94%, 30rem); max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain }
+    dialog::backdrop { background: #0c0a16ce }
+    body:has(dialog[open]) { overflow: hidden }
+    #status:not(:empty) { position: fixed; bottom: calc(4.5rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(92%, 32rem); background: #2b2741; border: 1px solid var(--accent); border-radius: 1rem; padding: .6rem .9rem; font-size: .87rem; box-shadow: 0 8px 32px #0007 }
+    @media(max-width: 370px) {
+      header button, main button { padding-inline: .55rem; font-size: .82rem }
+      article { padding: .75rem }
+      .brand::before { display: none }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="test">Solo prueba · Danza · Datos sintéticos · <span id="day"></span></div>
+    <div class="line"><strong class="brand">Agenda</strong><button data-act="test">Ensayo</button><button data-act="publish">+ Publicar</button></div>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <nav aria-label="Principal" id="nav"></nav>
+  <div id="status" class="line between" role="status"></div>
+  <dialog id="sheet" aria-labelledby="heading"></dialog>
+  <noscript>Activá JavaScript para navegar la prueba local.</noscript>
+  <script>
+    "use strict";
+    // Una semana fija y una sola identidad local. No hay cuentas, red ni invitaciones reales.
+    const key = "agenda.danza.test.v1";
+    const plans = [
+      { id: "clase", title: "Clase abierta de danza", by: "Ana", day: "Sáb 9", hour: 18, place: "Sala Aire · Sur", org: "Colectivo Aire" },
+      { id: "taller", title: "Taller de improvisación", by: "Emi", day: "Sáb 9", hour: 18, place: "Espacio Río · Norte", org: "Espacio Río" },
+      { id: "ronda", title: "Ronda de movimiento", by: "Emi", day: "Vie 8", hour: 19, place: "Espacio Río · Norte", org: "Espacio Río" },
+      { id: "ensayo", title: "Práctica privada", by: "Sol", day: "Dom 10", hour: 15, place: "Estudio Luz · Sur", org: "Sol" },
+      { id: "jam", title: "Jam de contacto", by: "Vos", day: "Dom 10", hour: 17, place: "Sala Aire · Sur", org: "Colectivo Aire" }
+    ];
+    const base = ["Mi agenda", "Siguiendo", "Sugeridos"];
+    function initial() {
+      return {
+        signed: false, follows: [], request: "none", privacy: "Privado", published: false,
+        saved: {}, reposts: {}, member: false, group: [], layers: [...base], zone: "",
+        stage: 0, change: "", seen: false
+      };
+    }
+    let state = initial(), persistent = true;
+    try { state = JSON.parse(localStorage.getItem(key)) || state } catch { persistent = false }
+    function persist() {
+      try { localStorage.setItem(key, JSON.stringify(state)) } catch { persistent = false }
+    }
+    const $ = id => document.getElementById(id);
+    const dialog = $("sheet");
+    let view = state.signed ? "Muro" : "Ana", onlyGoing = false, range = "semana";
+    let temporary = false, wallScroll = 0, pending = "", timer;
+    const button = (act, text, style = "", attrs = "") =>
+      `<button data-act="${act}" class="${style}" ${attrs}>${text}</button>`;
+    const toggle = (act, text, on, label = "") =>
+      button(act, text, "", `aria-pressed="${on}" ${label ? `aria-label="${label}" title="${label}"` : ""}`);
+    const line = content => `<div class="line">${content}</div>`;
+    const panel = content => `<section class="panel stack">${content}</section>`;
+    const icons = {
+      heart: "M20.5 5.5a5.3 5.3 0 0 0-8.5 1 5.3 5.3 0 0 0-8.5-1C-.5 10 5 15 12 21c7-6 12.5-11 8.5-15.5Z",
+      repost: "M3 11V8a2 2 0 0 1 2-2h14m-4-4 4 4-4 4M21 13v3a2 2 0 0 1-2 2H5m4 4-4-4 4-4",
+      group: "M12 21H4V5h16v7M8 3v4m8-4v4M4 10h16m-2 5v7m-3.5-3.5h7"
+    };
+    const icon = name => `<svg class="${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
+    const get = id => plans.find(p => p.id === id);
+    const following = name => name === "Sol" ? state.request === "accepted" : state.follows.includes(name);
+    const hour = p => p.id === "clase" && state.stage ? 20 : p.hour;
+    const visible = p => {
+      if (p.id === "ronda") return state.stage > 0;
+      if (p.id === "ensayo") return following("Sol");
+      if (p.id === "jam") return state.published;
+      return true;
+    };
+    const cancelled = p => p.id === "clase" && state.stage === 2;
+    const nico = p => p.id === "clase" && state.stage > 0;
+    const suggested = p => p.by !== "Vos" && !following(p.by) && !(nico(p) && following("Nico"));
+    const inGroup = id => state.member && state.group.includes(id);
+    const going = id => state.saved[id] === "voy";
+    const sources = p => [
+      state.saved[p.id] && "Mi agenda",
+      p.by !== "Vos" && (suggested(p) ? "Sugeridos" : "Siguiendo"),
+      inGroup(p.id) && "Danza"
+    ].filter(Boolean);
+    const byDate = (a, b) => parseInt(a.day.split(" ")[1]) - parseInt(b.day.split(" ")[1]) || hour(a) - hour(b);
+    const active = () => temporary ? ["Siguiendo", "Sugeridos"] : state.layers;
+    const solo = () => active().length === 1 && active()[0] === "Mi agenda";
+    const inRange = p => range === "semana" || p.day.startsWith("Sáb") || p.day.startsWith("Dom");
+    const thisWeek = () => state.stage ? "Jue 7 – dom 10 de enero de 2027" : "Lun 4 – dom 10 de enero de 2027";
+    function wall() {
+      const order = state.stage ? ["clase", "ronda", "taller", "ensayo"] : ["taller", "clase", "ensayo"];
+      return order.map(get).filter(p => visible(p) && !cancelled(p) && inRange(p))
+        .filter(p => !state.zone || p.place.endsWith(state.zone));
+    }
+    function calendar() {
+      return plans.filter(p => visible(p) && !cancelled(p) && inRange(p))
+        .filter(p => !temporary || !state.zone || p.place.endsWith(state.zone))
+        .filter(p => sources(p).some(s => active().includes(s)) && (!onlyGoing || going(p.id)))
+        .sort(byDate);
+    }
+    function conflict(p) {
+      return plans.some(q => q.id !== p.id && visible(q) && !cancelled(q) && going(q.id) && !byDate(p, q));
+    }
+    function follow(name) {
+      if (name === "Vos") return "";
+      if (following(name)) return button(`unfollow:${name}`, `Siguiendo a ${name}`, "on");
+      if (name === "Sol" && state.request === "pending") return `<span class="label">Solicitud enviada</span>`;
+      return button(`follow:${name}`, name === "Sol" ? "Solicitar seguir" : `Seguir a ${name}`, "link");
+    }
+    function actions(p, detail = false) {
+      const id = p.id, saved = !!state.saved[id];
+      const heart = toggle(`save:${id}`, icon("heart") + (detail ? saved ? "Guardado" : "Guardar en Mi agenda" : ""), saved,
+        `${saved ? "Quitar de" : "Guardar en"} Mi agenda · ${p.title}`);
+      const social = p.by === "Sol" || p.by === "Vos" ? "" :
+        toggle(`repost:${id}`, icon("repost"), !!state.reposts[id], `Repostear · ${p.title}`) +
+        toggle(`group:${id}`, icon("group") + (inGroup(id) ? "En Danza" : "Sumar a grupo"), inGroup(id));
+      const decision = detail || (view === "Calendario" && saved && active().includes("Mi agenda")) ?
+        button(`going:${id}`, going(id) ? "Ya no voy" : "Voy", "primary") : "";
+      return `<div class="line actions">${heart}${social}${decision}</div>`;
+    }
+    function card(p) {
+      const id = p.id, mine = view === "Perfil", calendarView = view === "Calendario";
+      const from = calendarView ? sources(p).filter(s => active().includes(s)).join(" · ") : "";
+      return `<article>
+        ${view === "Muro" && suggested(p) ? line(`<span class="label">Sugerido ·</span>${follow(p.by)}`) : ""}
+        <button class="event" data-act="detail:${id}">
+          <span class="tile"><b>${p.day}</b>${hour(p)}:00</span>
+          <span><strong>${p.title}</strong><small>${p.place}</small><small>Publicó ${p.by}${nico(p) ? " · También lo compartió Nico" : ""}</small></span>
+        </button>
+        ${from ? `<p>${from}${from.includes("Danza") ? " · Lo sumaste vos" : ""}</p>` : ""}
+        ${view === "Muro" && id === "ronda" && !state.seen ? `<p class="label">Nuevo</p>` : ""}
+        ${mine && state.reposts[id] ? `<p>Reposteaste · ${state.reposts[id]}</p>` : ""}
+        ${going(id) ? `<p class="label">Voy · Solo vos${conflict(p) ? " · Coincide con otro Voy" : ""}</p>` : ""}
+        ${actions(p)}
+      </article>`;
+    }
+    function notice() {
+      if (!state.change) return "";
+      return `<section class="notice panel stack"><strong>${state.change}</strong>
+        ${button("review", "Ver cambio")}</section>`;
+    }
+    function filters() {
+      return line(toggle("range:semana", "Esta semana", range === "semana") +
+        toggle("range:finde", "Este finde", range === "finde")) +
+        `<p>${range === "semana" ? thisWeek() : "Sáb 9 – dom 10 de enero de 2027"}</p>`;
+    }
+    function showWall() {
+      const list = wall();
+      return `<div class="line between"><h1>Muro</h1>${button("zone", state.zone || "Elegir zona")}</div>` +
+        filters() + notice() +
+        (state.stage && !state.seen && list.includes(get("ronda")) ? `<p class="label">1 plan nuevo</p>` :
+          state.stage && !state.change ? "<p>Estás al día</p>" : "") +
+        line(button("compare", "Ver en calendario", "link") + button("people", "Buscar personas", "link")) +
+        (list.map(card).join("") || panel("Sin planes para esta selección." + button("expand", "Ampliar zona y fechas")));
+    }
+    function showCalendar() {
+      const list = calendar();
+      return `<div class="line between"><h1>Calendario</h1>${button("layers", "Agendas")}</div>` +
+        filters() + `<p>${temporary ? "Desde el Muro · " : ""}${active().join(" + ") || "Sin agendas visibles"}${temporary && state.zone ? ` · ${state.zone}` : ""}</p>` +
+        line(button("solo", "Solo mi agenda", solo() ? "on" : "") + (solo() ? toggle("onlyGoing", "Solo Voy", onlyGoing) : "") +
+          button("invite", state.member ? "Gestionar Danza" : "Invitación a Danza", "link")) +
+        (temporary ? line(button("back", "← Volver al Muro") + button("restore", "Mis capas")) : "") +
+        notice() + (list.map((p, i) => (p.day !== list[i - 1]?.day ? `<h3>${p.day} de enero</h3>` : "") + card(p)).join("") ||
+          panel(`<p>${onlyGoing ? "Todavía no marcaste «Voy» para estas fechas." : solo() ? "Usá el corazón para guardar una fecha. Solo vos la vas a ver acá." : "No hay planes con estas capas y fechas."}</p>` + button("nav:Muro", "Ver Muro")));
+    }
+    function profile(name) {
+      const mine = name === "Perfil";
+      if (mine && !state.signed) return `<h1>Perfil</h1><p>Entrá para ver tu perfil. Tu agenda personal es privada.</p>${button("login", "Entrar", "primary")}`;
+      const intro = mine ? `<h1>Vale · Vos</h1>${line(button("privacy", `Perfil ${state.privacy.toLowerCase()}`) + button("solo", "Mi agenda"))}<p>Acá aparecen tus publicaciones y reposts, no tus guardados ni tus decisiones de asistir.</p>` :
+        `<h1>${name}</h1>${line(`<span class="label">Perfil ${name === "Sol" ? "privado" : "público"}</span>` + follow(name))}`;
+      if (name === "Sol" && !following(name)) return intro + "<p>Solo seguidores aceptados ven sus planes.</p>" + button("nav:Muro", "Ver planes públicos");
+      const list = plans.filter(p => visible(p) && !cancelled(p) &&
+        (mine ? p.by === "Vos" || state.reposts[p.id] : p.by === name || (name === "Nico" && nico(p)))).sort(byDate);
+      return intro + "<h2>Próximos planes</h2>" + (list.map(card).join("") || "<p>Sin próximos planes publicados.</p>") +
+        button("nav:Muro", "Ver Muro", "link");
+    }
+    function render() {
+      $("day").textContent = state.stage ? "Jue 7" : "Lun 4";
+      $("nav").innerHTML = ["Muro", "Calendario", "Perfil"].map(n =>
+        button(`nav:${n}`, n, "", n === view ? 'aria-current="page"' : "")).join("");
+      $("app").innerHTML = `<div class="stack">${view === "Muro" ? showWall() : view === "Calendario" ? showCalendar() : profile(view)}</div>`;
+    }
+    function dismiss() {
+      pending = "";
+      if (dialog.open) dialog.close();
+      dialog.innerHTML = "";
+    }
+    function sheet(title, content) {
+      dialog.innerHTML = `<div class="stack"><div class="test">Danza · Solo prueba · Datos sintéticos</div>
+        <h2 id="heading">${title}</h2>${content}${button("close", "Cerrar", "link")}</div>`;
+      if (!dialog.open) dialog.showModal();
+      dialog.scrollTop = 0;
+      dialog.querySelector("button").focus();
+    }
+    function message(text = "", action = "") {
+      clearTimeout(timer);
+      $("status").innerHTML = text ? `<span>${text}</span>${action || button("clear", "Cerrar", "link")}` : "";
+      if (text) timer = setTimeout(() => message(), 6000);
+    }
+    function finish(text, action) {
+      dismiss(); persist(); render(); message(text, action);
+    }
+    function navigate(next, scroll = 0) {
+      view = next;
+      if (next !== "Calendario") { temporary = false; onlyGoing = false }
+      finish();
+      window.scrollTo(0, scroll);
+    }
+    function detail(p) {
+      if (!visible(p)) return sheet("Ya no disponible", "<p>Revisá otras propuestas públicas.</p>");
+      if (cancelled(p)) return sheet("Clase cancelada", "<p>No se puede confirmar esta fecha.</p>" + button("nav:Ana", "Ver a Ana"));
+      const privatePlan = p.by === "Sol" || p.by === "Vos" && state.privacy === "Privado";
+      sheet(p.title, `<strong>${p.day} de enero · ${hour(p)}:00 · ${p.place}</strong>
+        <p>Publicó ${p.by} · Organiza ${p.org}${nico(p) ? " · Recomienda Nico" : ""}</p>
+        ${p.by !== "Vos" ? line(button(`nav:${p.by}`, `Ver perfil de ${p.by}`, "link") + follow(p.by)) : ""}
+        <p>El corazón y «Voy» son privados. No reservan lugar ni avisan a quien organiza.</p>
+        ${going(p.id) ? `<strong>Voy${conflict(p) ? " · Coincide con otro Voy" : ""}</strong>` : ""}
+        ${actions(p, true)}
+        ${privatePlan ? "<p>Origen privado · No se redistribuye.</p>" : button(`share:${p.id}`, "Enviar enlace")}`);
+    }
+    function login(intent, p) {
+      pending = intent;
+      const explanation = intent.startsWith("save:") ? "Entrá para guardar esta fecha en Mi agenda. Solo vos vas a verla ahí." :
+        intent.startsWith("follow:") ? `Vas a ${intent.endsWith("Sol") ? "solicitar seguir" : "seguir"} a ${intent.split(":")[1]} como Vale.` :
+        "Entrá como Vale para continuar. Las acciones públicas y grupales requieren confirmación.";
+      sheet("Acceso simulado", `${p ? `<strong>${p.title} · ${p.day}</strong>` : ""}<p>${explanation}</p>
+        <p>No se usan credenciales ni se conecta Calendar.</p>${button("enter", "Continuar con Google", "primary")}${button("mail", "Enlace por correo")}${button("enter", "Contraseña")}`);
+    }
+    function invitation(destination) {
+      sheet("Danza · Agenda privada", state.member ?
+        `<p>Miembro · Administra Luz. Salir quita la capa y el acceso, no tus guardados.</p>${button("danza", "Ver solo Danza")}${button("leave", "Salir de Danza")}` :
+        `<p>Los miembros ven qué sumás y tu nombre, no tus guardados ni a qué vas. No vas a seguirlos ni guardar sus planes automáticamente.</p>
+        ${destination ? `<p>Después podrás confirmar si querés sumar «${destination.title}».</p>` : ""}
+        ${state.signed ? button(destination ? `accept:${destination.id}` : "accept", "Aceptar como Vale", "primary") : button("join", "Entrar para revisar")}`);
+    }
+    function testMenu() {
+      sheet("Ensayo local", `<p>Semana ficticia del 4 al 10 de enero de 2027. ${persistent ? "Se recuerda en este navegador." : "Sin almacenamiento; se pierde al recargar."} No se envía nada.</p>
+        <h3>Entradas · Conservan la sesión</h3>${line(button("nav:Ana", "Perfil de Ana") + button("detail:clase", "Enlace a clase") + button("nav:Muro", "Directa") + button("invite", "Invitación a Danza") + button("nav:Sol", "Perfil privado") + button("expired", "Plan vencido"))}
+        <h3>Simular</h3>
+        ${!state.stage ? button("return", "Regreso semanal · Jueves", "primary") : button("again", "Otra visita · Sin novedades")}
+        ${state.stage === 1 ? button("cancel", "Cancelación de la clase") : ""}
+        ${state.member && inGroup("taller") ? button("friend", "Luz guarda el taller para ella") : ""}
+        ${state.request === "pending" ? line(button("approve", "Sol acepta") + button("deny", "Sol rechaza")) : ""}
+        ${following("Sol") ? button("deny", "Sol retira tu acceso") : ""}
+        ${button("reset", "Reiniciar datos de prueba")}`);
+    }
+    const phrases = ["Sin frase", "¿Vamos juntas?", "Ideal para empezar"];
+    function dispatch(action) {
+      const [act, id] = action.split(":");
+      const p = get(id);
+      if (p && (!visible(p) || cancelled(p))) return detail(p);
+      if (!state.signed && ["save", "going", "follow", "join", "repost", "group", "publishAccess", "login"].includes(act)) {
+        return login(action, p);
+      }
+      switch (act) {
+        case "close": {
+          const origin = get(pending.split(":")[1]);
+          dismiss();
+          if (origin) detail(origin);
+          return;
+        }
+        case "clear": message(); return;
+        case "test": return testMenu();
+        case "reset": state = initial(); range = "semana"; return navigate("Ana");
+        case "nav": return navigate(id);
+        case "detail": return detail(p);
+        case "expired": return sheet("Esta fecha ya pasó", button("nav:Ana", "Ver próximas propuestas de Ana"));
+        case "share": return sheet("Enviar enlace · Simulación", `<p>Solo se comparte la ficha original de ${p.by}. No cambia permisos ni agendas.</p>` +
+          line(button("pretend", "WhatsApp") + button("pretend", "Copiar enlace")));
+        case "pretend": return finish("Simulación · No se envió ni copió nada");
+        case "mail": return sheet("Revisá tu correo · Simulación", "<p>Volvé desde el enlace para retomar la acción. No se envió ningún correo.</p>" + button("enter", "Volver desde el correo"));
+        case "enter": {
+          if (!pending) return;
+          const intent = pending;
+          pending = "";
+          state.signed = true;
+          persist(); render();
+          if (intent === "login") return finish("Entraste como Vale");
+          return dispatch(intent);
+        }
+        case "people": return sheet("Personas", ["Ana", "Emi", "Nico", "Sol"].map(n => button(`nav:${n}`, n)).join(""));
+        case "follow":
+          if (id === "Sol") { state.request = "pending"; return finish("Solicitud enviada") }
+          if (!following(id)) state.follows.push(id);
+          return finish(`Siguiendo a ${id}`, button("nav:Muro", "Ver en el Muro", "link"));
+        case "unfollow":
+          if (id === "Sol") return dispatch("deny");
+          state.follows = state.follows.filter(n => n !== id);
+          return finish(`Dejaste de seguir a ${id}`);
+        case "approve": state.request = "accepted"; return navigate("Sol");
+        case "deny":
+          state.request = "none"; delete state.saved.ensayo;
+          navigate("Sol"); return message("Sin acceso a los planes privados");
+        case "zone": return sheet("Elegir zona", "<p>Filtra el Muro de prueba. Sin GPS y solo para vos.</p>" +
+          line(button("setZone:Sur", "Sur") + button("setZone:Norte", "Norte") + button("setZone", "Todas")));
+        case "setZone": state.zone = id || ""; return finish();
+        case "expand": state.zone = ""; range = "semana"; return finish();
+        case "range": range = id; return finish();
+        case "compare": wallScroll = window.scrollY; temporary = true; onlyGoing = false; return navigate("Calendario");
+        case "back": return navigate("Muro", wallScroll);
+        case "restore": temporary = false; return finish();
+        case "layers":
+          return sheet("Agendas", "<p>Ocultar una capa no borra sus planes.</p>" +
+            [...base, ...(state.member ? ["Danza"] : [])].map(s =>
+              toggle(`layer:${s}`, `${active().includes(s) ? "✓ " : ""}${s}`, active().includes(s))).join("") +
+            button("close", "Listo", "primary"));
+        case "layer":
+          state.layers = active().includes(id) ? active().filter(s => s !== id) : [...active(), id];
+          temporary = false; onlyGoing = false;
+          persist(); render(); return dispatch("layers");
+        case "solo":
+          state.layers = ["Mi agenda"]; temporary = false; onlyGoing = false;
+          if (id) range = "semana";
+          return navigate("Calendario");
+        case "onlyGoing": onlyGoing = !onlyGoing; return finish();
+        case "save":
+          if (going(id)) return sheet("¿Quitar de Mi agenda?", "<p>También dejarás de marcar que vas. No cambia tus grupos ni tu repost.</p>" +
+            button("close", "Cancelar") + button(`remove:${id}`, "Quitar y dejar de ir", "primary"));
+          if (state.saved[id]) return dispatch(`remove:${id}`);
+          state.saved[id] = "guardado";
+          return finish("Guardado en Mi agenda · Solo vos", button(`solo:${id}`, "Ver", "link"));
+        case "remove":
+          delete state.saved[id];
+          return finish("Quitado de Mi agenda" + (inGroup(id) ? " · Sigue en Danza" : ""));
+        case "going":
+          if (going(id)) { state.saved[id] = "guardado"; return finish("Ya no vas · Sigue guardado") }
+          return sheet(`¿Vas a ${p.title}?`, `<p>${p.day} · ${hour(p)}:00. Se guardará en Mi agenda. Solo vos lo sabrás. No es una reserva.</p>` +
+            (conflict(p) ? "<strong>Coincide con otro Voy. Podés confirmar igual.</strong>" : "") + button(`confirm:${id}`, "Confirmar Voy", "primary"));
+        case "confirm": state.saved[id] = "voy"; return finish("Voy · Solo vos", button(`solo:${id}`, "Ver", "link"));
+        case "repost":
+          return sheet("Repostear como Vale", `<p>${p.title} · ${state.privacy === "Privado" ? "Solo tus seguidores aceptados" : "Cualquiera podrá verlo"}</p>
+            <label>Frase de prueba<select id="phrase">${phrases.map((s, i) => `<option value="${i}" ${state.reposts[id] === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>` +
+            button(`post:${id}`, state.reposts[id] ? "Actualizar frase" : "Confirmar repost", "primary") +
+            (state.reposts[id] ? button(`undo:${id}`, "Retirar repost") : ""));
+        case "post": state.reposts[id] = phrases[$("phrase").value]; return finish("Reposteado en tu perfil");
+        case "undo": delete state.reposts[id]; return finish("Repost retirado");
+        case "invite": case "join": return invitation();
+        case "accept":
+          state.member = true;
+          dispatch("danza");
+          if (p) dispatch(`group:${id}`);
+          return;
+        case "danza": state.layers = ["Danza"]; temporary = false; onlyGoing = false; return navigate("Calendario");
+        case "leave":
+          state.member = false; state.layers = state.layers.filter(s => s !== "Danza");
+          return finish("Saliste de Danza");
+        case "group":
+          if (!state.member) return invitation(p);
+          return sheet(p.title, "<p>Solo los miembros de Danza ven el aporte de Vale. Tu agenda no cambia.</p>" +
+            (inGroup(id) ? button(`withdraw:${id}`, "Retirar de Danza") : button(`add:${id}`, "Sumar a Danza", "primary")));
+        case "add":
+          if (!inGroup(id)) state.group.push(id);
+          return finish("Sumado a Danza", button("danza", "Ver", "link"));
+        case "withdraw": state.group = state.group.filter(i => i !== id); return finish("Retirado de Danza");
+        case "friend": return finish("Simulación: Luz lo guardó · Tu agenda no cambió");
+        case "privacy":
+          return sheet("Audiencia de Vale", "<p>Aplica al perfil, publicaciones y reposts. No afecta tus guardados.</p>" +
+            button("privacySet:Público", "Público · Cualquiera") + button("privacySet:Privado", "Privado · Seguidores aceptados"));
+        case "privacySet": state.privacy = id; return finish(`Perfil ${id.toLowerCase()}`);
+        case "publish": case "publishAccess":
+          if (state.published) return navigate("Perfil");
+          return sheet("Publicar · Borrador de prueba", `<strong>Jam de contacto</strong><p>Dom 10 · 17:00 · Sala Aire · Sur · Organiza Colectivo Aire</p>
+            <p>Vale · @vale · ${state.privacy === "Privado" ? "Solo seguidores aceptados" : "Visible para cualquiera"}</p>` +
+            (state.signed ? button("publishConfirm", "Confirmar publicación", "primary") : button("publishAccess", "Entrar para revisar")));
+        case "publishConfirm": state.published = true; return navigate("Perfil");
+        case "return": case "cancel":
+          state.stage = act === "return" ? 1 : 2;
+          if (state.saved.clase) state.change = state.stage === 1 ? "La clase cambió de 18:00 a 20:00" : "Se canceló la clase";
+          if (state.stage === 2) delete state.saved.clase;
+          range = "semana"; return navigate("Muro");
+        case "again": state.seen = true; range = "semana"; return navigate("Muro");
+        case "review": return sheet(state.change, "<p>Sáb 9 · Sala Aire · Sur</p>" + button("read", "Marcar como revisado", "primary"));
+        case "read": state.change = ""; return finish();
+      }
+    }
+    document.addEventListener("click", event => {
+      const control = event.target.closest("button[data-act]");
+      if (control) dispatch(control.dataset.act);
+    });
+    dialog.addEventListener("cancel", event => { event.preventDefault(); dispatch("close") });
+    render();
+  </script>
+</body>
+</html>

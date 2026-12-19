@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Heart,
   Lock,
   Rss,
   Search,
+  Sparkles,
+  Users,
 } from "lucide-react";
 import { EventTile } from "@/components/calendar/EventTile";
 import { DaySearchPanel } from "@/components/calendar/DaySearchPanel";
@@ -30,23 +33,37 @@ import {
   weekDaysFrom,
   zonedDayKey,
 } from "@/lib/dates";
-import type { HomeCalendarData, HomeCalendarEvent, HomePersonalEvent, NetworkBirthday } from "@/lib/types";
+import type { HomeCalendarEvent, HomePersonalEvent, NetworkBirthday } from "@/lib/types";
+import { inLayer, type PlanGroup, type SocialDate } from "@/lib/social";
+import { profileMediaUrl } from "@/lib/profile-media";
 import { cn } from "@/lib/utils";
 
-const LAYERS = [
-  { key: "siguiendo", label: "Siguiendo", icon: Rss },
-  { key: "voy", label: "Voy", icon: CheckCircle2 },
-  { key: "personal", label: "Personal", icon: Lock },
-  { key: "fechas", label: "Fechas de mi red", icon: Cake },
-] as const;
-
-type LayerKey = (typeof LAYERS)[number]["key"];
 type CalMode = "semana" | "mes";
-type LayerState = Record<LayerKey, boolean>;
 
 const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+const DEFAULT_LAYERS = ["mine", "following", "going", "personal", "fechas"];
 
-type HomeCalendarProps = HomeCalendarData;
+type HomeCalendarProps = {
+  events: SocialDate[];
+  groups: PlanGroup[];
+  personal: HomePersonalEvent[];
+  birthdays: NetworkBirthday[];
+  googleConnected: boolean;
+  storageKey: string;
+  initialMode?: CalMode;
+  initialDay?: string;
+};
+
+function toTile(event: SocialDate): HomeCalendarEvent {
+  return {
+    ...event,
+    cover_image_url: profileMediaUrl(event.cover_image_url),
+    place: [event.venue_name, event.zone ?? event.city].filter(Boolean).join(" · ") || null,
+    price_label: event.is_free ? "gratis" : (event.price_label ?? null),
+    is_free: Boolean(event.is_free),
+    site_url: event.site_url ?? null,
+  };
+}
 
 type DayModel = {
   key: string;
@@ -75,34 +92,55 @@ function slotsFor(events: HomeCalendarEvent[]) {
   }));
 }
 
-export function HomeCalendar({ events, personal, birthdays, googleConnected }: HomeCalendarProps) {
-  const [mode, setMode] = useState<CalMode>("semana");
-  const [cursor, setCursor] = useState(() => new Date());
-  const [focusDay, setFocusDay] = useState<string | null>(null);
+export function HomeCalendar({
+  events,
+  groups,
+  personal,
+  birthdays,
+  googleConnected,
+  storageKey,
+  initialMode = "semana",
+  initialDay,
+}: HomeCalendarProps) {
+  const [mode, setMode] = useState<CalMode>(initialMode);
+  const [cursor, setCursor] = useState(() => (initialDay ? new Date(`${initialDay}T12:00`) : new Date()));
+  const [focusDay, setFocusDay] = useState<string | null>(initialDay ?? null);
   const [openOccurrenceId, setOpenOccurrenceId] = useState<string | null>(null);
-  const [layers, setLayers] = useState<LayerState>({
-    siguiendo: true,
-    voy: true,
-    personal: true,
-    fechas: true,
-  });
+  const [layers, setLayers] = useState<string[]>(() => [...DEFAULT_LAYERS, ...groups.map((group) => group.id)]);
+
+  const layerOptions = [
+    { key: "mine", label: "Mi agenda", icon: Heart },
+    { key: "following", label: "Siguiendo", icon: Rss },
+    { key: "going", label: "Voy", icon: CheckCircle2 },
+    { key: "suggested", label: "Sugeridos", icon: Sparkles },
+    ...groups.map((group) => ({ key: group.id, label: group.name, icon: Users })),
+    { key: "personal", label: "Personal", icon: Lock },
+    { key: "fechas", label: "Fechas de mi red", icon: Cake },
+  ];
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("e");
     if (id) setOpenOccurrenceId(id);
-  }, []);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (Array.isArray(saved) && saved.every((value) => typeof value === "string")) setLayers(saved);
+    } catch {
+      /* Layer preferences are optional. */
+    }
+  }, [storageKey]);
 
   const weekStart = useMemo(() => startOfWeekMonday(cursor), [cursor]);
   const monthStart = useMemo(() => startOfMonthZoned(cursor), [cursor]);
   const todayKey = zonedDayKey(new Date());
 
   const visibleEvents = useMemo(
-    () =>
-      events.filter((event) => (event.going ? layers.voy : layers.siguiendo)),
-    [events, layers.siguiendo, layers.voy],
+    () => events.filter((event) => inLayer(event, layers)).map(toTile),
+    [events, layers],
   );
-  const visiblePersonal = layers.personal ? personal : [];
-  const visibleBirthdays = layers.fechas ? birthdays : [];
+  const showPersonal = layers.includes("personal");
+  const showBirthdays = layers.includes("fechas");
+  const visiblePersonal = useMemo(() => (showPersonal ? personal : []), [showPersonal, personal]);
+  const visibleBirthdays = useMemo(() => (showBirthdays ? birthdays : []), [showBirthdays, birthdays]);
 
   const weekDays = useMemo(() => {
     return weekDaysFrom(weekStart).map((date) => buildDay(date, monthStart, true, visibleEvents, visiblePersonal, visibleBirthdays));
@@ -133,8 +171,16 @@ export function HomeCalendar({ events, personal, birthdays, googleConnected }: H
     setFocusDay(null);
   }
 
-  function toggleLayer(key: LayerKey) {
-    setLayers((current) => ({ ...current, [key]: !current[key] }));
+  function toggleLayer(key: string) {
+    setLayers((current) => {
+      const next = current.includes(key) ? current.filter((value) => value !== key) : [...current, key];
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        /* Layer preferences are optional. */
+      }
+      return next;
+    });
   }
 
   function toggleFocus(dayKey: string) {
@@ -149,32 +195,52 @@ export function HomeCalendar({ events, personal, birthdays, googleConnected }: H
     <>
     <div className="flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] flex-col px-3 pb-3 pt-2 sm:px-4">
       <div className="flex flex-wrap items-center gap-2 px-0.5 pb-2">
-        <button type="button" onClick={goPrev} className="btn-ghost-cal" aria-label="Anterior">
-          <ChevronLeft className="size-4" aria-hidden />
-        </button>
-        <p className="min-w-0 text-sm font-medium text-ink">{label}</p>
-        <button type="button" onClick={goNext} className="btn-ghost-cal" aria-label="Siguiente">
-          <ChevronRight className="size-4" aria-hidden />
-        </button>
-        <button type="button" onClick={goToday} className="btn-ghost-cal text-xs">
-          Hoy
-        </button>
-        <div className="seg ml-auto" role="radiogroup" aria-label="Vista de calendario">
-          <ModeButton current={mode} value="semana" onSelect={setMode}>
-            Semana
-          </ModeButton>
-          <ModeButton current={mode} value="mes" onSelect={setMode}>
-            Mes
-          </ModeButton>
-          <Link href="/mi-agenda" className="seg-opt">
-            Lista
-          </Link>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={goPrev} className="btn-ghost-cal shrink-0" aria-label="Anterior">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <p className="w-[15.5rem] shrink-0 text-center text-sm font-medium tabular-nums text-ink sm:w-[17.5rem]">
+            {label}
+          </p>
+          <button type="button" onClick={goNext} className="btn-ghost-cal shrink-0" aria-label="Siguiente">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+          <button type="button" onClick={goToday} className="ml-1 shrink-0 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-white/[0.05] hover:text-ink">
+            Hoy
+          </button>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {googleConnected ? (
+            <span className="hidden items-center gap-1.5 text-[11px] text-ink-faint sm:inline-flex">
+              <GoogleCalendarIcon className="size-3.5" />
+              Conectado
+            </span>
+          ) : (
+            <Link
+              href="/settings"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink"
+            >
+              <GoogleCalendarIcon className="size-3.5" />
+              <span className="hidden sm:inline">Conectar Google</span>
+            </Link>
+          )}
+          <div className="seg" role="radiogroup" aria-label="Vista de calendario">
+            <ModeButton current={mode} value="semana" onSelect={setMode}>
+              Semana
+            </ModeButton>
+            <ModeButton current={mode} value="mes" onSelect={setMode}>
+              Mes
+            </ModeButton>
+            <Link href="/mi-agenda?vista=lista" className="seg-opt">
+              Lista
+            </Link>
+          </div>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 px-0.5 pb-2">
-        {LAYERS.map(({ key, label: layerLabel, icon: Icon }) => {
-          const on = layers[key];
+        {layerOptions.map(({ key, label: layerLabel, icon: Icon }) => {
+          const on = layers.includes(key);
           return (
             <button
               key={key}
@@ -193,14 +259,6 @@ export function HomeCalendar({ events, personal, birthdays, googleConnected }: H
             </button>
           );
         })}
-        {googleConnected ? (
-          <span className="ml-auto text-[11px] text-ink-faint">Google Calendar conectado</span>
-        ) : (
-          <Link href="/settings" className="ml-auto inline-flex items-center gap-1 text-[11px] text-ink-faint hover:text-ink-muted">
-            <GoogleCalendarIcon className="size-3.5" />
-            Conectar Google Calendar
-          </Link>
-        )}
       </div>
 
       {mode === "semana" ? (
@@ -285,8 +343,6 @@ export function HomeCalendar({ events, personal, birthdays, googleConnected }: H
                       </span>
                       <span className="text-center text-[11px] leading-snug text-ink-faint">
                         Nada agendado
-                        <br />
-                        Buscar planes para el {day.weekdayShort} {day.num}
                       </span>
                     </button>
                   ) : null}

@@ -1,19 +1,30 @@
-# Matriz de permisos
+# Permisos de lectura y publicación
 
-| Recurso | Anónimo | Autenticado | Owner | Service role |
-|---------|---------|-------------|-------|--------------|
-| Perfil público | leer | leer | escribir | todo |
-| birthday_year | — | — (columna revocada) | vía API owner | sí |
-| Agenda pública | leer | leer | escribir | todo |
-| Evento private | — | — | leer/escribir | sí |
-| Evento shared | leer | leer | escribir | sí |
-| Evento public | leer + incorporar | leer + incorporar | escribir | sí |
-| Ocurrencia | según evento | según evento | escribir | sí |
-| RSVP propio | — | escribir | — | sí |
-| RSVP ajeno visible | leer si profile_visible | leer si visible | — | sí |
-| Preferencias / zona hogar | — | solo propias | — | sí |
-| calendar_connections | — | solo propias | — | sí |
-| outbox_jobs | — | — | — | sí |
-| reports | — | crear | leer propias | moderar |
+`public.can_read_profile(p_id uuid)` toma el lector de `auth.uid()`. Devuelve falso para perfiles inexistentes o eliminados. Un perfil público admite visitantes; uno privado, solo al titular y sus seguidores aceptados. Una solicitud, un guardado, una invitación, un enlace o la pertenencia a un grupo no dan acceso adicional.
 
-Visibilidad efectiva y composición de agendas viven en SQL (`agenda_occurrences`, `private.can_view_event`).
+## Perfil y seguimiento
+
+- Los perfiles existentes quedan públicos y conservan sus seguidores. `PATCH /profiles/me` recibe `{"isPrivate": true}` o `false`. Hacer privado un perfil mantiene los seguidores actuales. Hacerlo público no acepta automáticamente solicitudes.
+- `profiles_public` permite encontrar cualquier perfil activo por nombre o usuario. Sin permiso solo muestra ID, nombre, usuario, tipo, avatar y `is_private`. No muestra biografía, ubicación, portada, contacto, enlaces, fechas ni preferencias. La vista es de solo lectura y enmascara los campos antes de aplicar filtros del lector. `profiles` exige acceso al perfil por RLS. `birthday_year` permanece revocado para los clientes; el titular lo consulta por la API.
+- `follows` contiene únicamente relaciones aceptadas. `follow_requests` contiene solicitudes pendientes. Solo los dos participantes pueden consultar la relación. No hay escrituras directas para los clientes. La API identifica al actor mediante su sesión y ejecuta `change_follow` con `service_role`. El cambio bloquea la fila del destinatario hasta terminar la operación.
+- `POST /community/follow/:profileId` sigue o solicita según la privacidad vigente. Repetirlo conserva el estado (`following` o `pending`); `DELETE` en la misma ruta deja de seguir o cancela la solicitud (`none`).
+- `GET /community/requests` y `GET /community/followers/:miId` son privados del titular. `POST /community/requests/:solicitanteId` admite `{"action":"accept"}` o `{"action":"reject"}`. `DELETE /community/followers/:seguidorId` retira a un seguidor. Al retirar el permiso de un perfil privado, las siguientes lecturas ya no devuelven contenido.
+
+## Planes, redistribución y archivos
+
+El autor administra sus fichas. Para otros lectores se exige una publicación activa, no eliminada, y acceso al perfil de origen:
+
+- `private`: solo el autor. Los borradores tampoco se publican.
+- `shared`: visible para la audiencia del autor, sin repost, pin de inclusión ni redistribución grupal.
+- `public`: visible para esa misma audiencia. Solo se puede redistribuir desde un perfil público. La identidad y la frase de un recomendador privado siguen sujetas a **su** audiencia. El cambio de privacidad se aplica también a recomendaciones antiguas.
+- Las fechas, etiquetas asociadas y sedes se consultan a través de fichas legibles. Las agendas, fuentes y pines necesitan acceso a la agenda anfitriona. `agenda_occurrences` vuelve a comprobar la audiencia incluso cuando la llama la API; solo acepta `p_viewer` explícito del rol de servicio. Las escrituras de pines y fuentes usan el JWT del titular y RLS.
+- `search_people` y `search_plans` aplican la audiencia antes del límite. El sitemap y la descarga ICS del perfil se consultan sin sesión, incluso cuando navega el titular. Los perfiles privados no ofrecen ICS. Compartir el enlace no concede permisos.
+- `media` es un bucket privado. Las URL históricas `/storage/v1/object/public/media/…` se conservan como identificadores. Para mostrar una imagen, usar `profileMediaUrl(url)` y `unoptimized` en `next/image`: `/media/…` descarga con la sesión actual y responde sin caché compartida. La lectura requiere ser propietario o que el archivo esté asociado a una ficha o imagen de perfil visible del mismo autor. Las imágenes externas, las copias descargadas y las cachés anteriores no se pueden revocar desde la aplicación.
+
+## Información personal y operativa
+
+- Guardados, «Voy», avisos, visitas, preferencias y zona personal son privados. No hay listas de asistentes ni contadores públicos. Solo miembros aceptados pueden leer los aportes de una agenda grupal.
+- El cliente solo consulta el estado de sus propias conexiones de calendario. Tokens, tareas de salida y moderación corresponden al servicio. Los usuarios crean y leen sus propios reportes.
+- `service_role` evita RLS: no usarlo para consultas sociales del navegador. Las operaciones privilegiadas deben comprobar explícitamente actor y audiencia.
+
+Prueba de regresión: ejecutar `supabase/tests/profile_privacy.sql` como `postgres` en una base local migrada, con errores fatales (`psql -v ON_ERROR_STOP=1`). Usa una transacción con `rollback` y cambia entre visitante, titular, solicitante, seguidor aceptado y servicio.

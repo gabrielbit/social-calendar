@@ -1,6 +1,5 @@
 import {
   CreateEventSchema,
-  expandRrule,
   sanitizeHtml,
   slugify,
   type CreateEventInput,
@@ -8,17 +7,38 @@ import {
   normalizeInstagramHandle,
   normalizeWhatsAppPhone,
 } from "@agenda/domain";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { createServiceClient } from "../lib/supabase.js";
+import { env } from "../config.js";
+import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
+import { planSchedule } from "./event-schedule.js";
+
+export const PublisherSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(1).max(120),
+  slug: z.string().min(1).max(64),
+  isPrivate: z.boolean(),
+  confirmed: z.literal(true),
+});
+
+type Publisher = z.infer<typeof PublisherSchema>;
+
+function validateLinks(input: Pick<CreateEventInput, "onlineUrl" | "siteUrl" | "ticketsUrl">) {
+  for (const url of [input.onlineUrl, input.siteUrl, input.ticketsUrl]) {
+    if (url && !/^https?:\/\//i.test(url)) {
+      throw new Error("Los enlaces deben comenzar con https:// o http://.");
+    }
+  }
+}
 
 const UpdateEventSchema = CreateEventSchema.partial().extend({
+  title: z.string().trim().min(1).max(200).optional(),
   editorialStatus: z.enum(["draft", "published", "cancelled"]).optional(),
+  publisher: PublisherSchema.optional(),
 });
 
 export type UpdateEventInput = z.infer<typeof UpdateEventSchema>;
-
-const OCCURRENCE_HORIZON_MONTHS = 12;
 
 export function sanitizeDescriptionHtml(html: string | undefined | null): string | null {
   if (!html) return null;
@@ -168,9 +188,39 @@ async function resolveEventContact(
   };
 }
 
-export async function createEvent(userId: string, input: CreateEventInput) {
+async function saveEventSchedule(
+  authorId: string,
+  patch: Record<string, unknown>,
+  rows: ReturnType<typeof planSchedule> | null,
+  tagSlugs?: string[],
+  publisher?: Publisher,
+  existing?: { id: string; updated_at: string },
+) {
+  const { data, error } = await createServiceClient().rpc("save_event_schedule", {
+    p_author_id: authorId,
+    p_event_id: existing?.id ?? null,
+    p_version: existing?.updated_at ?? null,
+    p_rows: rows,
+    p_patch: patch,
+    p_tags: tagSlugs ?? null,
+    p_publisher: publisher ?? null,
+  });
+  if (error) {
+    throw Object.assign(new Error(error.message), { statusCode: error.code === "40001" ? 409 : 400 });
+  }
+  return {
+    event: mapEvent(data.event),
+    occurrences: (data.occurrences as Record<string, unknown>[]).map(mapOccurrence),
+  };
+}
+
+export async function createEvent(userId: string, input: CreateEventInput, publisher?: Publisher) {
   const db = createServiceClient();
   const parsed = CreateEventSchema.parse(input);
+  validateLinks(parsed);
+  if (publisher && parsed.locationMode !== "online" && !parsed.locationLabel?.trim() && !parsed.venueId) {
+    throw new Error("Indicá dónde se hace el plan o elegí online.");
+  }
 
   const { data: agenda, error: agendaError } = await db
     .from("agendas")
@@ -183,33 +233,37 @@ export async function createEvent(userId: string, input: CreateEventInput) {
     throw new Error(agendaError?.message ?? "Primary agenda not found");
   }
 
-  const slug = parsed.slug ?? slugify(parsed.title);
+  const slug = parsed.slug ?? `${(slugify(parsed.title) || "plan").slice(0, 55).replace(/-$/, "")}-${randomUUID().slice(0, 8)}`;
   const descriptionHtml = sanitizeDescriptionHtml(parsed.descriptionHtml);
-  const startsAt = new Date(parsed.startsAt);
-  const endsAt = new Date(parsed.endsAt);
-  const horizonEnd = new Date(startsAt);
-  horizonEnd.setUTCMonth(horizonEnd.getUTCMonth() + OCCURRENCE_HORIZON_MONTHS);
-  const contact = await resolveEventContact(userId, parsed, { fillFromProfile: true });
+  const dates = {
+    starts_at: parsed.startsAt,
+    ends_at: parsed.endsAt,
+    all_day: parsed.allDay,
+    timezone: parsed.timezone,
+    rrule: parsed.rrule ?? null,
+  };
+  const rows = planSchedule(dates);
+  if (publisher && parsed.editorialStatus === "published" && !rows.some(row => Date.parse(row.ends_at) > Date.now())) {
+    throw new Error("El plan ya terminó. Revisá la fecha antes de publicar.");
+  }
+  const contact = await resolveEventContact(userId, publisher ? { allowContact: false, ...parsed } : parsed, {
+    fillFromProfile: !publisher,
+  });
   const venueId =
     parsed.venueId !== undefined && parsed.venueId !== null
       ? parsed.venueId
       : ((await venueIdFromLabel(userId, parsed.locationLabel)) ?? null);
 
-  const { data: event, error: eventError } = await db
-    .from("events")
-    .insert({
-      author_id: userId,
+  return saveEventSchedule(
+    userId,
+    {
       agenda_id: agenda.id,
       slug,
       title: parsed.title,
       description_html: descriptionHtml,
-      visibility: parsed.visibility ?? "shared",
+      visibility: parsed.visibility ?? (publisher ? "public" : "shared"),
       editorial_status: parsed.editorialStatus,
-      starts_at: parsed.startsAt,
-      ends_at: parsed.endsAt,
-      all_day: parsed.allDay,
-      timezone: parsed.timezone,
-      rrule: parsed.rrule ?? null,
+      ...dates,
       location_mode: parsed.locationMode,
       venue_id: venueId,
       online_url: parsed.onlineUrl ?? null,
@@ -226,56 +280,17 @@ export async function createEvent(userId: string, input: CreateEventInput) {
       cover_image_url: parsed.coverImageUrl ?? null,
       gallery_urls: parsed.galleryUrls,
       linked_birthday: parsed.linkedBirthday,
-      updated_at: new Date().toISOString(),
-    })
-    .select("*")
-    .single();
-
-  if (eventError || !event) {
-    throw new Error(eventError?.message ?? "Failed to create event");
-  }
-
-  const seeds = expandRrule({
-    startsAt,
-    endsAt,
-    rrule: parsed.rrule,
-    horizonEnd,
-    allDay: parsed.allDay,
-    timezone: parsed.timezone,
-  });
-
-  const occurrenceRows = seeds.map((seed) => ({
-    event_id: event.id,
-    starts_at: seed.startsAt.toISOString(),
-    ends_at: seed.endsAt.toISOString(),
-    all_day: seed.allDay,
-    timezone: seed.timezone,
-    is_exception: seed.isException ?? false,
-    cancelled: seed.cancelled ?? false,
-  }));
-
-  const { data: occurrences, error: occError } = await db
-    .from("event_occurrences")
-    .insert(occurrenceRows)
-    .select("*");
-
-  if (occError) {
-    throw new Error(occError.message);
-  }
-
-  if (parsed.tagSlugs.length > 0) {
-    await attachTags(event.id, parsed.tagSlugs);
-  }
-
-  return {
-    event: mapEvent(event),
-    occurrences: (occurrences ?? []).map(mapOccurrence),
-  };
+    },
+    rows,
+    parsed.tagSlugs,
+    publisher,
+  );
 }
 
 export async function updateEvent(userId: string, eventId: string, input: UpdateEventInput) {
   const db = createServiceClient();
   const parsed = UpdateEventSchema.parse(input);
+  validateLinks(parsed);
 
   const { data: existing, error: existingError } = await db
     .from("events")
@@ -287,10 +302,14 @@ export async function updateEvent(userId: string, eventId: string, input: Update
 
   if (existingError) throw new Error(existingError.message);
   if (!existing) throw new Error("Event not found");
+  if (!parsed.publisher && (
+    (parsed.visibility !== undefined && parsed.visibility !== existing.visibility) ||
+    (parsed.editorialStatus === "published" && existing.editorial_status !== "published")
+  )) {
+    throw new Error("Confirmá tu nombre y audiencia antes de publicar.");
+  }
 
-  const patch: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
+  const patch: Record<string, unknown> = {};
 
   if (parsed.title !== undefined) patch.title = parsed.title;
   if (parsed.slug !== undefined) patch.slug = parsed.slug;
@@ -336,62 +355,19 @@ export async function updateEvent(userId: string, eventId: string, input: Update
   if (parsed.galleryUrls !== undefined) patch.gallery_urls = parsed.galleryUrls;
   if (parsed.linkedBirthday !== undefined) patch.linked_birthday = parsed.linkedBirthday;
 
-  const { data: event, error } = await db.from("events").update(patch).eq("id", eventId).select("*").single();
-  if (error || !event) throw new Error(error?.message ?? "Failed to update event");
-
-  if (parsed.tagSlugs) {
-    await db.from("event_tags").delete().eq("event_id", eventId);
-    if (parsed.tagSlugs.length > 0) {
-      await attachTags(eventId, parsed.tagSlugs);
-    }
-  }
-
-  const shouldRebuildOccurrences =
-    parsed.startsAt !== undefined ||
-    parsed.endsAt !== undefined ||
-    parsed.rrule !== undefined ||
-    parsed.allDay !== undefined ||
-    parsed.timezone !== undefined;
-
-  if (shouldRebuildOccurrences) {
-    await db.from("event_occurrences").delete().eq("event_id", eventId).eq("is_exception", false);
-
-    const startsAt = new Date(String(event.starts_at));
-    const endsAt = new Date(String(event.ends_at));
-    const horizonEnd = new Date(startsAt);
-    horizonEnd.setUTCMonth(horizonEnd.getUTCMonth() + OCCURRENCE_HORIZON_MONTHS);
-
-    const seeds = expandRrule({
-      startsAt,
-      endsAt,
-      rrule: event.rrule,
-      horizonEnd,
-      allDay: Boolean(event.all_day),
-      timezone: String(event.timezone),
-    });
-
-    const { error: rebuildError } = await db.from("event_occurrences").insert(
-      seeds.map((seed) => ({
-        event_id: eventId,
-        starts_at: seed.startsAt.toISOString(),
-        ends_at: seed.endsAt.toISOString(),
-        all_day: seed.allDay,
-        timezone: seed.timezone,
-      })),
-    );
-    if (rebuildError) throw new Error(rebuildError.message);
-  }
-
-  const { data: occurrences } = await db
-    .from("event_occurrences")
-    .select("*")
-    .eq("event_id", eventId)
-    .order("starts_at", { ascending: true });
-
-  return {
-    event: mapEvent(event),
-    occurrences: (occurrences ?? []).map(mapOccurrence),
+  const next = {
+    starts_at: parsed.startsAt ?? existing.starts_at,
+    ends_at: parsed.endsAt ?? existing.ends_at,
+    all_day: parsed.allDay ?? existing.all_day,
+    timezone: parsed.timezone ?? existing.timezone,
+    rrule: parsed.rrule === undefined ? existing.rrule : parsed.rrule,
   };
+  const changed = Date.parse(next.starts_at) !== Date.parse(existing.starts_at)
+    || Date.parse(next.ends_at) !== Date.parse(existing.ends_at)
+    || next.all_day !== existing.all_day || next.timezone !== existing.timezone
+    || next.rrule !== existing.rrule;
+  const rows = changed ? planSchedule(next, existing) : null;
+  return saveEventSchedule(userId, patch, rows, parsed.tagSlugs, parsed.publisher, existing);
 }
 
 export async function cancelOccurrence(userId: string, occurrenceId: string) {
@@ -399,15 +375,14 @@ export async function cancelOccurrence(userId: string, occurrenceId: string) {
 
   const { data: occurrence, error: occError } = await db
     .from("event_occurrences")
-    .select("*, events!inner(author_id)")
+    .select("id, events!inner(author_id)")
     .eq("id", occurrenceId)
+    .eq("events.author_id", userId)
+    .is("events.deleted_at", null)
     .maybeSingle();
 
   if (occError) throw new Error(occError.message);
   if (!occurrence) throw new Error("Occurrence not found");
-
-  const authorId = (occurrence.events as { author_id: string }).author_id;
-  if (authorId !== userId) throw new Error("Forbidden");
 
   const { data, error } = await db
     .from("event_occurrences")
@@ -424,34 +399,18 @@ export async function listAgendaOccurrences(opts: {
   agendaId: string;
   from: string;
   to: string;
-  viewerId?: string;
+  jwt?: string;
 }): Promise<OccurrenceDto[]> {
-  const db = createServiceClient();
+  // The agenda RPC derives its viewer from auth.uid() for user/anon sessions.
+  const db = createUserClient(opts.jwt || env.SUPABASE_ANON_KEY);
   const { data, error } = await db.rpc("agenda_occurrences", {
     p_agenda_id: opts.agendaId,
     p_from: opts.from,
     p_to: opts.to,
-    p_viewer: opts.viewerId ?? null,
   });
 
   if (error) throw new Error(error.message);
   return (data ?? []).map((row: Record<string, unknown>) => toOccurrenceDto(row));
-}
-
-async function attachTags(eventId: string, tagSlugs: string[]) {
-  const db = createServiceClient();
-  const { data: tags, error } = await db.from("tags").select("id, slug").in("slug", tagSlugs);
-  if (error) throw new Error(error.message);
-
-  const rows = (tags ?? []).map((tag) => ({
-    event_id: eventId,
-    tag_id: tag.id,
-  }));
-
-  if (rows.length === 0) return;
-
-  const { error: insertError } = await db.from("event_tags").insert(rows);
-  if (insertError) throw new Error(insertError.message);
 }
 
 function mapEvent(row: Record<string, unknown>) {

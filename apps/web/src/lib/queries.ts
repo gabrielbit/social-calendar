@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getSocialData } from "@/lib/social-queries";
 import type {
   AgendaOccurrence,
   ExploreResult,
@@ -81,12 +82,6 @@ export async function getOccurrenceDetail(
 
   if (!occurrence?.event) return null;
 
-  const { count: goingCount } = await supabase
-    .from("event_rsvps")
-    .select("id", { count: "exact", head: true })
-    .eq("occurrence_id", occurrenceId)
-    .eq("status", "going");
-
   const raw = occurrence as Record<string, unknown>;
   const nestedEvent = Array.isArray(raw.event) ? raw.event[0] : raw.event;
   const eventRaw = nestedEvent as Record<string, unknown>;
@@ -103,7 +98,7 @@ export async function getOccurrenceDetail(
     all_day: raw.all_day as boolean,
     timezone: raw.timezone as string,
     cancelled: raw.cancelled as boolean,
-    going_count: goingCount ?? 0,
+    social: await getSocialData({occurrenceId}),
     event: {
       ...(eventRaw as OccurrenceDetail["event"]),
       id: String(eventRaw.id),
@@ -504,6 +499,30 @@ function mapPersonalRows(data: unknown): HomePersonalEvent[] {
       },
     ];
   });
+}
+
+export async function getCalendarExtras(
+  userId: string,
+): Promise<Pick<HomeCalendarData, "personal" | "birthdays">> {
+  const supabase = await createClient();
+  const from = new Date();
+  from.setMonth(from.getMonth() - 1);
+  const to = new Date();
+  to.setMonth(to.getMonth() + 6);
+  const [personalRes, birthdays] = await Promise.all([
+    supabase
+      .from("event_occurrences")
+      .select(HOME_OCCURRENCE_SELECT)
+      .eq("cancelled", false)
+      .gte("starts_at", from.toISOString())
+      .lte("starts_at", to.toISOString())
+      .eq("event.author_id", userId)
+      .eq("event.visibility", "private")
+      .is("event.deleted_at", null)
+      .order("starts_at", { ascending: true }),
+    getNetworkBirthdays(),
+  ]);
+  return { personal: mapPersonalRows(personalRes.data), birthdays };
 }
 
 export async function getHomeCalendar(userId: string): Promise<HomeCalendarData> {

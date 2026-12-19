@@ -1,6 +1,7 @@
 import { EventRow } from "@/components/events/EventRow";
 import { groupEventsByDay } from "@/lib/dates";
 import type { ExploreResult } from "@/lib/types";
+import type {Audience} from "@/lib/social";
 import { cn } from "@/lib/utils";
 
 type EventDayListProps = {
@@ -8,14 +9,27 @@ type EventDayListProps = {
   hrefFor?: (event: ExploreResult) => string;
   empty?: React.ReactNode;
   className?: string;
+  audience?:Audience;
+  profileId?:string;
+  since?:number;
 };
 
-export function EventDayList({ events, hrefFor, empty, className }: EventDayListProps) {
+export function EventDayList({ events, hrefFor, empty, className, audience,profileId,since }: EventDayListProps) {
   if (events.length === 0) {
     return <>{empty}</>;
   }
 
   const groups = groupEventsByDay(events);
+
+  if(audience) return <div className="space-y-7">
+    {groups.map(group=><section key={group.key}>
+      <h2 className="border-b border-border pb-2 text-sm font-medium capitalize text-ink-muted">
+        {group.column.weekday} {group.column.day} de {group.column.month}
+      </h2>
+      {group.events.map(event=><EventRow key={event.occurrence_id} event={event} href={hrefFor?.(event)}
+        audience={audience} context={profileId?"profile":"calendar"} profileId={profileId} since={since}/>)}
+    </section>)}
+  </div>
 
   return (
     <ol className={cn("space-y-10", className)}>

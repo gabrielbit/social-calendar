@@ -33,6 +33,7 @@ const profilesRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/profiles/me", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
+      reply.header("Cache-Control", "private, no-store");
       const profile = await getOwnerProfile(request.user.id);
       if (!profile) return reply.code(404).send({ error: "Profile not found", statusCode: 404 });
       return { profile };
@@ -55,16 +56,17 @@ const profilesRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/profiles/:slug", async (request, reply) => {
     try {
+      reply.header("Cache-Control", "private, no-store");
       const { slug } = z.object({ slug: z.string() }).parse(request.params);
-      let viewerId: string | undefined;
+      let viewer: { id: string; jwt: string } | undefined;
 
       if (request.headers.authorization?.startsWith("Bearer ")) {
         const jwt = request.headers.authorization.slice("Bearer ".length).trim();
         const { data } = await createServiceClient().auth.getUser(jwt);
-        viewerId = data.user?.id;
+        if (data.user) viewer = { id: data.user.id, jwt };
       }
 
-      const profile = await getPublicProfile(slug, viewerId);
+      const profile = await getPublicProfile(slug, viewer);
       if (!profile) return reply.code(404).send({ error: "Profile not found", statusCode: 404 });
       return { profile };
     } catch (error) {

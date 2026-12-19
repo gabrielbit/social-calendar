@@ -2,20 +2,27 @@ import { CreateEventSchema } from "@agenda/domain";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { handleRouteError } from "../lib/route-errors.js";
+import { createServiceClient } from "../lib/supabase.js";
 import { checkRateLimit } from "../services/moderation.js";
 import {
   cancelOccurrence,
   createEvent,
   listAgendaOccurrences,
+  PublisherSchema,
   updateEvent,
 } from "../services/events.js";
+
+const ManualEventSchema = CreateEventSchema.extend({
+  title: z.string().trim().min(1).max(200),
+  publisher: PublisherSchema,
+});
 
 const eventsRoutes: FastifyPluginAsync = async (app) => {
   app.post("/events", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
+      const { publisher, ...body } = ManualEventSchema.parse(request.body);
       await checkRateLimit(request.user.id, "create_event");
-      const body = CreateEventSchema.parse(request.body);
-      const result = await createEvent(request.user.id, body);
+      const result = await createEvent(request.user.id, body, publisher);
       return reply.code(201).send(result);
     } catch (error) {
       return handleRouteError(reply, error);
@@ -57,19 +64,19 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
         })
         .parse(request.query);
 
-      let viewerId: string | undefined;
+      let jwt: string | undefined;
       if (request.headers.authorization?.startsWith("Bearer ")) {
-        const jwt = request.headers.authorization.slice("Bearer ".length).trim();
-        const { createServiceClient } = await import("../lib/supabase.js");
-        const { data } = await createServiceClient().auth.getUser(jwt);
-        viewerId = data.user?.id;
+        const token = request.headers.authorization.slice("Bearer ".length).trim();
+        const { data } = await createServiceClient().auth.getUser(token);
+        if (data.user) jwt = token;
       }
 
+      reply.header("Cache-Control", "private, no-store");
       const occurrences = await listAgendaOccurrences({
         agendaId: params.agendaId,
         from: query.from,
         to: query.to,
-        viewerId,
+        jwt,
       });
 
       return { occurrences };

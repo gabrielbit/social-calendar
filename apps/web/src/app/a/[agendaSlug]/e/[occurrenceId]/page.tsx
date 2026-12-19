@@ -27,7 +27,9 @@ export default async function ContextualEventPage({ params }: Props) {
     getOccurrenceDetail(occurrenceId),
   ]);
 
-  if (!profile || !occurrence || occurrence.cancelled) notFound();
+  if (!profile || !occurrence) notFound();
+  if (profile.id !== occurrence.event.author_id &&
+      !occurrence.social.events[0]?.reposts.some(post=>post.id===profile.id)) notFound();
 
   const supabase = await createClient();
   const {
