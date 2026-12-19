@@ -4,6 +4,7 @@ import { Container } from "@/components/layout/Container";
 import { getOccurrenceDetail } from "@/lib/queries";
 import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
+import { eventSharePreview } from "@/lib/share-preview";
 import { createClient } from "@/lib/supabase/server";
 import { safeReturnPath } from "@/lib/return-to";
 import type { Metadata } from "next";
@@ -15,23 +16,33 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const occurrence = await getOccurrenceDetail(occurrenceId);
   if (!occurrence) return { title: "Evento no encontrado" };
 
-  const { event } = occurrence;
-  const description = event.description_html?.replace(/<[^>]+>/g, " ").slice(0, 160);
+  const preview = eventSharePreview(occurrence);
   const canonical = appUrl(`/e/${occurrenceId}`);
 
   return {
-    title: event.title,
-    description,
+    title: preview.title,
+    description: preview.description,
     alternates: { canonical },
     openGraph: {
-      title: event.title,
-      description,
+      title: preview.title,
+      description: preview.description,
       url: canonical,
       type: "website",
       locale: "es_AR",
-      ...(event.cover_image_url ? { images: [{ url: profileMediaUrl(event.cover_image_url) }] } : {}),
+      siteName: "Agenda Comunidad",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: preview.title,
+      description: preview.description,
     },
   };
+}
+
+function absoluteMediaUrl(url: string | null): string | undefined {
+  const media = profileMediaUrl(url);
+  if (!media) return undefined;
+  return media.startsWith("http") ? media : appUrl(media);
 }
 
 function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurrenceDetail>>>) {
@@ -57,7 +68,7 @@ function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurr
         : "https://schema.org/OfflineEventAttendanceMode",
     eventStatus: "https://schema.org/EventScheduled",
     description: event.description_html?.replace(/<[^>]+>/g, " "),
-    image: profileMediaUrl(event.cover_image_url) ?? undefined,
+    image: absoluteMediaUrl(event.cover_image_url),
     url: appUrl(`/e/${occurrence.id}`),
     ...(locationParts.length > 0
       ? {

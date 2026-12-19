@@ -12,14 +12,29 @@ const sans = DM_Sans({
   display: "swap",
 });
 
+const APP_DESCRIPTION =
+  "Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.";
+
 export const metadata: Metadata = {
   title: {
     default: "Agenda Comunidad",
     template: "%s · Agenda Comunidad",
   },
-  description:
-    "Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.",
+  description: APP_DESCRIPTION,
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  applicationName: "Agenda Comunidad",
+  openGraph: {
+    title: "Agenda Comunidad",
+    description: APP_DESCRIPTION,
+    type: "website",
+    locale: "es_AR",
+    siteName: "Agenda Comunidad",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Agenda Comunidad",
+    description: APP_DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {

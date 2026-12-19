@@ -4,6 +4,7 @@ import { Container } from "@/components/layout/Container";
 import { getOccurrenceDetail, getProfileBySlug } from "@/lib/queries";
 import type { Metadata } from "next";
 import { appUrl } from "@/lib/dates";
+import { eventSharePreview } from "@/lib/share-preview";
 import { createClient } from "@/lib/supabase/server";
 
 type Props = {
@@ -14,9 +15,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { occurrenceId } = await params;
   const occurrence = await getOccurrenceDetail(occurrenceId);
   if (!occurrence) return { title: "Evento no encontrado" };
+  const preview = eventSharePreview(occurrence);
+  const canonical = appUrl(`/e/${occurrenceId}`);
   return {
-    title: occurrence.event.title,
-    alternates: { canonical: appUrl(`/e/${occurrenceId}`) },
+    title: preview.title,
+    description: preview.description,
+    alternates: { canonical },
+    openGraph: {
+      title: preview.title,
+      description: preview.description,
+      url: canonical,
+      type: "website",
+      locale: "es_AR",
+      siteName: "Agenda Comunidad",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: preview.title,
+      description: preview.description,
+    },
   };
 }
 
