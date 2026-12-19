@@ -56,7 +56,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
             displayName={first?.name??plan.author_name} initialFollowing={false} loggedIn={Boolean(audience.id)}/>
         </div>}
         {context==="calendar"&&<p className="mt-1 text-xs text-accent">{[
-          plan.saved&&"Mi agenda",plan.following&&"Siguiendo",...plan.contributions.map(c=>`${audience.groups.find(g=>g.id===c.group_id)?.name??"Grupo"} · ${c.name}`)
+          plan.own&&"Tus planes",plan.saved&&"Mi agenda",plan.following&&"Siguiendo",...plan.contributions.map(c=>`${audience.groups.find(g=>g.id===c.group_id)?.name??"Grupo"} · ${c.name}`)
         ].filter(Boolean).join(" / ")}</p>}
         <PlanActions key={`${plan.saved}-${plan.going}-${audience.id}`} plan={plan} audience={audience} showGoing={context==="calendar"&&plan.saved}/>
       </div>

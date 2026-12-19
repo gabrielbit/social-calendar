@@ -51,7 +51,7 @@ export async function getSocialData(opts:{profileId?:string; occurrenceId?:strin
       const follows=following.has(row.author_id)||row.reposts.some(p=>following.has(p.id));
       const mine=row.author_id===audience.id||row.reposts.some(p=>p.id===audience.id);
       events.push({...row,tag_slugs:[],saved:false,going:false,overlap:false,contributions:[],
-        ...personal.get(row.occurrence_id),following:follows,suggested:!mine&&!follows});
+        ...personal.get(row.occurrence_id),following:follows,suggested:!mine&&!follows,own:mine});
     }
     if(rows.length<pageSize) break;
   }
