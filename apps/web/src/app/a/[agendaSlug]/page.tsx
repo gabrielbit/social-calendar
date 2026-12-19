@@ -11,6 +11,7 @@ import { Container } from "@/components/layout/Container";
 import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { publicExport, readProfile, relationships } from "@/lib/profile-queries";
+import { profileSharePreview } from "@/lib/share-preview";
 import { profileTypeLabel } from "@/lib/labels";
 import { ContactLinks } from "@/components/contact/ContactLinks";
 import { createClient } from "@/lib/supabase/server";
@@ -22,34 +23,32 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { agendaSlug } = await params;
-  const profile = await readProfile(agendaSlug);
+  let profile: Awaited<ReturnType<typeof readProfile>> = null;
+  try {
+    profile = await readProfile(agendaSlug);
+  } catch {
+    return { title: "Agenda Comunidad" };
+  }
   if (!profile) return { title: "Agenda no encontrada" };
   const canonical = appUrl(`/a/${agendaSlug}`);
-  if (profile.is_private) return {
-    title: profile.display_name,
-    description: "Perfil privado. Solicitá seguirlo para ver sus planes.",
-    robots: { index: false, follow: false },
-    alternates: { canonical },
-    openGraph: {
-      title: profile.display_name,
-      description: "Perfil privado. Solicitá seguirlo para ver sus planes.",
-      url: canonical,
-      type: "profile",
-      locale: "es_AR",
-    },
-  };
-  const description = profile.bio ?? `Planes que comparte ${profile.display_name}`;
+  const preview = profileSharePreview(profile);
   return {
-    title: profile.display_name,
-    description,
+    title: preview.title,
+    description: preview.description,
+    robots: profile.is_private ? { index: false, follow: false } : undefined,
     alternates: { canonical },
     openGraph: {
-      title: profile.display_name,
-      description,
+      title: preview.title,
+      description: preview.description,
       url: canonical,
       type: "profile",
       locale: "es_AR",
-      ...(profile.avatar_url ? { images: [{ url: profileMediaUrl(profile.avatar_url) }] } : {}),
+      siteName: "Agenda Comunidad",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: preview.title,
+      description: preview.description,
     },
   };
 }

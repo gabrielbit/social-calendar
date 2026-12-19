@@ -14,4 +14,4 @@ Google Event rich results requieren una URL única enfocada en un solo evento. L
 
 ## Consecuencias
 - Sitemap lista ocurrencias canónicas vigentes.
-- OG dinámico en contextual y canónica.
+- OG dinámico en contextual y canónica: imagen 1200×630 con la foto del perfil o del evento, y la data principal (fecha, hora, lugar).
