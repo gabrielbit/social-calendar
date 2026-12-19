@@ -32,10 +32,15 @@ function validateLinks(input: Pick<CreateEventInput, "onlineUrl" | "siteUrl" | "
   }
 }
 
+export const RecurrenceScopeSchema = z.enum(["this", "following", "all"]);
+export type RecurrenceScope = z.infer<typeof RecurrenceScopeSchema>;
+
 const UpdateEventSchema = CreateEventSchema.partial().extend({
   title: z.string().trim().min(1).max(200).optional(),
   editorialStatus: z.enum(["draft", "published", "cancelled"]).optional(),
   publisher: PublisherSchema.optional(),
+  occurrenceId: z.string().uuid().optional(),
+  scope: RecurrenceScopeSchema.optional(),
 });
 
 export type UpdateEventInput = z.infer<typeof UpdateEventSchema>;
@@ -188,7 +193,7 @@ async function resolveEventContact(
   };
 }
 
-async function saveEventSchedule(
+export async function saveEventSchedule(
   authorId: string,
   patch: Record<string, unknown>,
   rows: ReturnType<typeof planSchedule> | null,
@@ -288,6 +293,15 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
 }
 
 export async function updateEvent(userId: string, eventId: string, input: UpdateEventInput) {
+  const parsed = UpdateEventSchema.parse(input);
+  if (parsed.occurrenceId) {
+    const { applyScopedEventUpdate } = await import("./event-scope.js");
+    return applyScopedEventUpdate(userId, eventId, parsed);
+  }
+  return updateEventSeries(userId, eventId, parsed);
+}
+
+export async function updateEventSeries(userId: string, eventId: string, input: UpdateEventInput) {
   const db = createServiceClient();
   const parsed = UpdateEventSchema.parse(input);
   validateLinks(parsed);
@@ -370,29 +384,13 @@ export async function updateEvent(userId: string, eventId: string, input: Update
   return saveEventSchedule(userId, patch, rows, parsed.tagSlugs, parsed.publisher, existing);
 }
 
-export async function cancelOccurrence(userId: string, occurrenceId: string) {
-  const db = createServiceClient();
-
-  const { data: occurrence, error: occError } = await db
-    .from("event_occurrences")
-    .select("id, events!inner(author_id)")
-    .eq("id", occurrenceId)
-    .eq("events.author_id", userId)
-    .is("events.deleted_at", null)
-    .maybeSingle();
-
-  if (occError) throw new Error(occError.message);
-  if (!occurrence) throw new Error("Occurrence not found");
-
-  const { data, error } = await db
-    .from("event_occurrences")
-    .update({ cancelled: true })
-    .eq("id", occurrenceId)
-    .select("*")
-    .single();
-
-  if (error || !data) throw new Error(error?.message ?? "Failed to cancel occurrence");
-  return mapOccurrence(data);
+export async function cancelOccurrence(
+  userId: string,
+  occurrenceId: string,
+  scope: RecurrenceScope = "this",
+) {
+  const { applyScopedCancel } = await import("./event-scope.js");
+  return applyScopedCancel(userId, occurrenceId, scope);
 }
 
 export async function listAgendaOccurrences(opts: {
@@ -413,7 +411,7 @@ export async function listAgendaOccurrences(opts: {
   return (data ?? []).map((row: Record<string, unknown>) => toOccurrenceDto(row));
 }
 
-function mapEvent(row: Record<string, unknown>) {
+export function mapEvent(row: Record<string, unknown>) {
   return {
     id: String(row.id),
     authorId: String(row.author_id),
@@ -436,7 +434,7 @@ function mapEvent(row: Record<string, unknown>) {
   };
 }
 
-function mapOccurrence(row: Record<string, unknown>) {
+export function mapOccurrence(row: Record<string, unknown>) {
   return {
     id: String(row.id),
     eventId: String(row.event_id),

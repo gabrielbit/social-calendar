@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeHtml } from "../sanitize.js";
-import { expandRrule, recurrenceLabel, resolveBirthdayDate, isLeapYear } from "../recurrence.js";
+import {
+  expandRrule,
+  occurrenceSlot,
+  recurrenceLabel,
+  remainingSeriesRrule,
+  resolveBirthdayDate,
+  isLeapYear,
+  seriesSlotsBefore,
+  truncateRruleBefore,
+} from "../recurrence.js";
 import { buildGoogleCalendarUrl, buildIcs, buildWhatsAppShareUrl } from "../calendar-links.js";
 import {
   buildInstagramProfileUrl,
@@ -72,6 +81,25 @@ describe("recurrence", () => {
     expect(recurrenceLabel("FREQ=WEEKLY;COUNT=8")).toBe("Cada semana · 8 fechas");
     expect(recurrenceLabel("FREQ=WEEKLY;UNTIL=20261226T235959Z")).toBe("Cada semana · hasta el 26 de diciembre");
     expect(recurrenceLabel(null)).toBeNull();
+  });
+
+  it("corta la serie antes de una fecha y deja el resto", () => {
+    const slot = new Date("2026-10-05T15:00:00Z");
+    expect(truncateRruleBefore("FREQ=WEEKLY;COUNT=8", slot)).toBe("FREQ=WEEKLY;UNTIL=20261005T145959Z");
+    expect(remainingSeriesRrule("FREQ=WEEKLY;COUNT=8", 6)).toBe("FREQ=WEEKLY;COUNT=6");
+    expect(remainingSeriesRrule("FREQ=WEEKLY;UNTIL=20261226T235959Z", null)).toBe(
+      "FREQ=WEEKLY;UNTIL=20261226T235959Z",
+    );
+    expect(
+      seriesSlotsBefore(
+        new Date("2026-09-21T15:00:00Z"),
+        new Date("2026-09-21T16:00:00Z"),
+        "FREQ=WEEKLY;COUNT=8",
+        slot,
+        new Date("2026-12-01T00:00:00Z"),
+      ),
+    ).toBe(2);
+    expect(occurrenceSlot({ starts_at: "a", original_starts_at: "b", series_starts_at: "c" })).toBe("c");
   });
 
   it("resolves feb 29 on non-leap years", () => {

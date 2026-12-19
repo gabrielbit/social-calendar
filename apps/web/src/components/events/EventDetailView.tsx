@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { ExternalLink, Pencil, Ticket } from "lucide-react";
 import { buildGoogleMapsUrl, resolveContactDisplay } from "@agenda/domain";
 import { ContactLinks } from "@/components/contact/ContactLinks";
 import { EventActions } from "@/components/events/EventActions";
+import { RecurrenceScopeDialog, type RecurrenceScope } from "@/components/events/RecurrenceScopeDialog";
+import { clientApiPost } from "@/lib/api-client";
 import { PlanActions } from "@/components/social/PlanActions";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { useEventDetailNavigateAway } from "@/components/events/EventDetailDialog";
@@ -65,15 +68,36 @@ export function EventDetailView({
   const router = useRouter();
   const navigateAway = useEventDetailNavigateAway();
   const leaveTo = safeReturnPath(returnTo);
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [suspendError, setSuspendError] = useState<string | null>(null);
+  const recurring = Boolean(event.rrule);
 
-  function openEditor() {
+  function editorHref() {
     const origin =
       pathname.startsWith("/e/") || pathname.startsWith("/events/")
         ? rememberedSection()
         : pathname || "/";
-    const href = `/events/${event.id}/edit?from=${encodeURIComponent(origin)}`;
+    const params = new URLSearchParams({ from: origin, ocurrencia: occurrence.id });
+    return `/events/${event.id}/edit?${params.toString()}`;
+  }
+
+  function openEditor() {
+    const href = editorHref();
     if (navigateAway) navigateAway(href);
     else router.push(href);
+  }
+
+  async function suspendDates(scope: RecurrenceScope) {
+    setSuspendError(null);
+    try {
+      await clientApiPost(`/events/occurrences/${occurrence.id}/cancel`, {
+        scope: recurring ? scope : "this",
+      });
+      setSuspendOpen(false);
+      router.refresh();
+    } catch (error) {
+      setSuspendError(error instanceof Error ? error.message : "No se pudo suspender esta fecha");
+    }
   }
 
   const dateLabel = capitalize(
@@ -146,6 +170,16 @@ export function EventDetailView({
           </button>
         ) : null}
       </div>
+
+      {canEdit && recurring && !occurrence.cancelled && event.editorial_status !== "cancelled" ? (
+        <button
+          type="button"
+          className="self-start text-[12.5px] text-ink-muted underline decoration-divider underline-offset-4 hover:text-accent-300"
+          onClick={() => setSuspendOpen(true)}
+        >
+          Suspender esta fecha
+        </button>
+      ) : null}
 
       {metaParts.length > 0 ? (
         <p className="text-pretty text-sm text-neutral-300">
@@ -278,6 +312,20 @@ export function EventDetailView({
           </Link>
         </p>
       ) : null}
+
+      {suspendError ? (
+        <p className="text-sm text-red-400" role="alert">
+          {suspendError}
+        </p>
+      ) : null}
+
+      <RecurrenceScopeDialog
+        open={suspendOpen}
+        title="¿Qué fechas suspendemos?"
+        description="Podés dar de baja solo esta fecha, esta y las que siguen, o toda la serie."
+        onChoose={suspendDates}
+        onClose={() => setSuspendOpen(false)}
+      />
     </EventFlyer>
   );
 }
