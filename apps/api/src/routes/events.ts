@@ -9,6 +9,7 @@ import {
   createEvent,
   listAgendaOccurrences,
   PublisherSchema,
+  RecurrenceScopeSchema,
   updateEvent,
 } from "../services/events.js";
 
@@ -42,7 +43,10 @@ const eventsRoutes: FastifyPluginAsync = async (app) => {
   app.post("/events/occurrences/:occurrenceId/cancel", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
       const { occurrenceId } = z.object({ occurrenceId: z.string().uuid() }).parse(request.params);
-      const occurrence = await cancelOccurrence(request.user.id, occurrenceId);
+      const { scope } = z
+        .object({ scope: RecurrenceScopeSchema.default("this") })
+        .parse(request.body ?? {});
+      const occurrence = await cancelOccurrence(request.user.id, occurrenceId, scope);
       return { occurrence };
     } catch (error) {
       return handleRouteError(reply, error);

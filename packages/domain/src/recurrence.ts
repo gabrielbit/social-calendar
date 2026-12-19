@@ -144,6 +144,47 @@ export function endRecurrenceAt(rrule: string, until: Date): string {
   });
 }
 
+export function occurrenceSlot(row: {
+  starts_at?: string | null;
+  original_starts_at?: string | null;
+  series_starts_at?: string | null;
+}): string {
+  return row.series_starts_at || row.original_starts_at || row.starts_at || "";
+}
+
+export function truncateRruleBefore(rrule: string, slotStart: Date): string {
+  return endRecurrenceAt(rrule, new Date(slotStart.getTime() - 1000));
+}
+
+export function remainingSeriesRrule(rrule: string, remainingCount: number | null): string {
+  const parts = parseRruleParts(rrule);
+  if (!parts.freq) return rrule;
+  if (parts.count && remainingCount && remainingCount > 0) {
+    return buildRrule({
+      freq: parts.freq,
+      interval: parts.interval,
+      byday: parts.byday,
+      count: remainingCount,
+    });
+  }
+  return buildRrule({
+    freq: parts.freq,
+    interval: parts.interval,
+    byday: parts.byday,
+    until: parts.until,
+  });
+}
+
+export function seriesSlotsBefore(
+  startsAt: Date,
+  endsAt: Date,
+  rrule: string,
+  slot: Date,
+  horizonEnd: Date,
+): number {
+  return expandRrule({ startsAt, endsAt, rrule, horizonEnd }).filter((seed) => seed.startsAt < slot).length;
+}
+
 export function untilDateValue(until: string | null | undefined, timezone = DEFAULT_TIMEZONE): string {
   if (!until) return "";
   const parsed = parseIcsDate(until);

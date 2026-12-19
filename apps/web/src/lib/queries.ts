@@ -65,7 +65,7 @@ export async function getOccurrenceDetail(
       event:events (
         id, slug, title, description_html, visibility, editorial_status,
         location_mode, online_url, site_url, tickets_url, is_free, price_label,
-        cover_image_url, gallery_urls, author_id, timezone, allow_contact,
+        cover_image_url, gallery_urls, author_id, timezone, rrule, allow_contact,
         contact_instagram, contact_whatsapp, contact_email,
         contact_type, contact_value,
         author:profiles!events_author_id_fkey (
@@ -102,6 +102,7 @@ export async function getOccurrenceDetail(
     event: {
       ...(eventRaw as OccurrenceDetail["event"]),
       id: String(eventRaw.id),
+      rrule: eventRaw.rrule ? String(eventRaw.rrule) : null,
       author_id: String(eventRaw.author_id ?? ""),
       gallery_urls: Array.isArray(eventRaw.gallery_urls) ? (eventRaw.gallery_urls as string[]) : [],
       tags: eventTags.map((et) => et.tag).filter(Boolean),
@@ -165,6 +166,25 @@ export async function getEventForEdit(eventId: string, userId: string) {
     instagram: (data.contact_instagram as string | null) ?? "",
     whatsapp: (data.contact_whatsapp as string | null) ?? "",
     email: (data.contact_email as string | null) ?? "",
+  };
+}
+
+export async function getOccurrenceForEdit(eventId: string, occurrenceId: string, userId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("event_occurrences")
+    .select("id, event_id, starts_at, ends_at, all_day, events!inner(author_id, deleted_at)")
+    .eq("id", occurrenceId)
+    .eq("event_id", eventId)
+    .eq("events.author_id", userId)
+    .is("events.deleted_at", null)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    id: data.id as string,
+    startsAt: data.starts_at as string,
+    endsAt: data.ends_at as string,
+    allDay: Boolean(data.all_day),
   };
 }
 

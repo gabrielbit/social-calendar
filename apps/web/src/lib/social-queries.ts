@@ -24,16 +24,19 @@ const currentAudience=cache(async ():Promise<Audience>=>{
     connected:Boolean(connections.data?.length)};
 });
 
-export async function getSocialData(opts:{profileId?:string; occurrenceId?:string; results?:string[]}={}):Promise<SocialData>{
+export async function getSocialData(opts:{profileId?:string; occurrenceId?:string; results?:string[]; includePast?:boolean}={}):Promise<SocialData>{
   const db=await createClient();
   const audience=await currentAudience();
   const following=new Set(audience.follows);
   const events:SocialDate[]=[];
   if(opts.results?.length===0)return {audience,events};
-  const now=new Date().toISOString();
+  const now=new Date();
+  const from=new Date(now);
+  from.setMonth(from.getMonth()-12);
   const pageSize=300;
   for(let offset=0;;offset+=pageSize) {
-    let query=db.from("social_dates").select("*").gt("ends_at",now);
+    let query=db.from("social_dates").select("*");
+    if(!opts.occurrenceId) query=query.gt("ends_at",(opts.includePast?from:now).toISOString());
     if(opts.occurrenceId) query=query.eq("occurrence_id",opts.occurrenceId);
     if(opts.results) query=query.in("occurrence_id",opts.results);
     if(opts.profileId) {

@@ -17,6 +17,7 @@ import {
 import { clientApiPatch, clientApiPost } from "@/lib/api-client";
 import { EventDateTimePicker } from "@/components/events/EventDateTimePicker";
 import { EventMediaField } from "@/components/events/EventMediaField";
+import { RecurrenceScopeDialog, type RecurrenceScope } from "@/components/events/RecurrenceScopeDialog";
 import { RichTextEditor } from "@/components/events/RichTextEditor";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
@@ -33,6 +34,7 @@ export type EventFormInitial = {
   endsAt: string;
   allDay: boolean;
   rrule: string;
+  occurrenceId?: string;
   timezone: string;
   editorialStatus: "draft" | "published" | "cancelled";
   locationMode: "physical" | "online" | "hybrid";
@@ -150,8 +152,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   const [isFree, setIsFree] = useState(Boolean(initial?.isFree));
   const [descriptionHtml, setDescriptionHtml] = useState(initial?.description ?? "");
   const isEdit = Boolean(initial);
+  const needsScope = Boolean(initial?.rrule && initial.occurrenceId);
   const submitting = useRef(false);
   const reviewingProfile = useRef(false);
+  const pendingSave = useRef<null | ((scope?: RecurrenceScope) => Promise<void>)>(null);
+  const [scopeOpen, setScopeOpen] = useState(false);
 
   useEffect(() => {
     setLeaveTo(explicitReturn ?? rememberedSection());
@@ -276,35 +281,75 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
       });
       const payload = { ...parsed, publisher: { ...publisher, confirmed: true } };
       type SaveResult = { occurrences: { id: string; cancelled: boolean; endsAt: string }[] };
-      let result: SaveResult;
-      if (!initial) {
-        result = await clientApiPost<SaveResult>("/events", payload);
-        if (restored) clearGuestPlan();
-      } else {
-        const unchangedDay =
-          allDay && initial.allDay && startsAt.getTime() === toZonedTime(initial.startsAt, timezone).getTime();
-        result = await clientApiPatch<SaveResult>(`/events/${initial.id}`, {
-          ...payload,
-          language: undefined,
-          startsAt: unchangedDay ? undefined : times.startsAt,
-          endsAt: unchangedDay ? undefined : times.endsAt,
-        });
+
+      async function persist(scope?: RecurrenceScope) {
+        let result: SaveResult;
+        if (!initial) {
+          result = await clientApiPost<SaveResult>("/events", payload);
+          if (restored) clearGuestPlan();
+        } else {
+          const unchangedDay =
+            allDay && initial.allDay && startsAt.getTime() === toZonedTime(initial.startsAt, timezone).getTime();
+          result = await clientApiPatch<SaveResult>(`/events/${initial.id}`, {
+            ...payload,
+            language: undefined,
+            startsAt: unchangedDay ? undefined : times.startsAt,
+            endsAt: unchangedDay ? undefined : times.endsAt,
+            occurrenceId: initial.occurrenceId,
+            scope,
+          });
+        }
+        const preferred =
+          (initial?.occurrenceId && result.occurrences.find((o) => o.id === initial.occurrenceId)) ||
+          result.occurrences.find((o) => !o.cancelled && Date.parse(o.endsAt) > Date.now()) ||
+          result.occurrences[0];
+        if (leave || !preferred) {
+          leaveForm();
+          return;
+        }
+        const next = new URLSearchParams({ volver: destination() });
+        router.push(`/e/${preferred.id}?${next.toString()}`);
       }
-      const first =
-        result.occurrences.find((o) => !o.cancelled && Date.parse(o.endsAt) > Date.now()) ??
-        result.occurrences[0];
-      if (leave || !first) {
-        leaveForm();
+
+      if (needsScope) {
+        pendingSave.current = persist;
+        submitting.current = false;
+        setLoading(false);
+        setScopeOpen(true);
         return;
       }
-      const next = new URLSearchParams({ volver: destination() });
-      router.push(`/e/${first.id}?${next.toString()}`);
+
+      await persist();
     } catch (err) {
       submitting.current = false;
       setLoading(false);
       const message = err instanceof Error ? err.message : "";
       setError(message || (isEdit ? "No se pudo guardar el evento" : "No se pudo crear el evento"));
     }
+  }
+
+  async function confirmScope(scope: RecurrenceScope) {
+    const persist = pendingSave.current;
+    if (!persist) return;
+    setScopeOpen(false);
+    setError(null);
+    setLoading(true);
+    submitting.current = true;
+    try {
+      await persist(scope);
+    } catch (err) {
+      submitting.current = false;
+      setLoading(false);
+      const message = err instanceof Error ? err.message : "";
+      setError(message || "No se pudo guardar el evento");
+    }
+  }
+
+  function closeScope() {
+    pendingSave.current = null;
+    setScopeOpen(false);
+    submitting.current = false;
+    setLoading(false);
   }
 
   function handleStartChange(next: Date) {
@@ -771,6 +816,13 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           </button>
         )}
       </div>
+      <RecurrenceScopeDialog
+        open={scopeOpen}
+        title="¿Cómo aplicamos estos cambios?"
+        description="Este plan se repite. Elegí si el cambio vale solo para esta fecha, para esta y las que siguen, o para toda la serie."
+        onChoose={confirmScope}
+        onClose={closeScope}
+      />
     </form>
   );
 }

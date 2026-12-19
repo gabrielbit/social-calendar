@@ -60,6 +60,7 @@ export type EventDetail = {
   gallery_urls: string[];
   author_id: string;
   timezone: string;
+  rrule: string | null;
   allow_contact: boolean;
   contact_instagram: string | null;
   contact_whatsapp: string | null;

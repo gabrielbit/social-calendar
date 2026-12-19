@@ -142,6 +142,24 @@
   background: rgb(12 10 22 / 0.8);
 }
 
+.recurrence-scope-dialog[open] {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(calc(100vw - 2rem), 24rem);
+  padding: 1.25rem;
+  border: 1px solid theme("colors.border");
+  border-radius: 1rem;
+  background: theme("colors.surface");
+  color: theme("colors.ink.DEFAULT");
+}
+
+.recurrence-scope-dialog::backdrop {
+  background: rgb(12 10 22 / 0.8);
+}
+
 dialog.event-detail-dialog {
   position: fixed;
   inset: 0;
