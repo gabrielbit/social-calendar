@@ -28,6 +28,7 @@ export type SocialDate = ExploreResult & PersonalState & {
   city:string|null;
   following:boolean;
   suggested:boolean;
+  own:boolean;
   is_free?:boolean;
   price_label?:string|null;
   site_url?:string|null;
@@ -56,7 +57,7 @@ export function dateWindow(now:Date, range:PlanRange, zone:string) {
 }
 
 export function inLayer(event:SocialDate, layers:string[]) {
-  return (layers.includes("mine") && event.saved) ||
+  return (layers.includes("mine") && (event.saved || event.own)) ||
     (layers.includes("going") && event.going) ||
     (layers.includes("following") && event.following) ||
     (layers.includes("suggested") && event.suggested) ||
