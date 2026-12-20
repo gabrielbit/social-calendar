@@ -23,7 +23,7 @@ El autor administra sus fichas. Para otros lectores se exige una publicación ac
 
 ## Información personal y operativa
 
-- Guardados, «Voy», avisos, visitas, preferencias y zona personal son privados. No hay listas de asistentes ni contadores públicos. Solo miembros aceptados pueden leer los aportes de una agenda grupal.
+- Guardados, «Voy», avisos, visitas, preferencias y zona personal son privados. No hay listas de asistentes ni contadores públicos. Solo miembros aceptados pueden leer los aportes de una agenda grupal. Al sumar o quitar un plan repetitivo, se elige esta fecha o toda la serie. La serie cubre las fechas vigentes y las que se generen después; quitar una sola fecha no corta esa continuidad.
 - El cliente solo consulta el estado de sus propias conexiones de calendario. Tokens, tareas de salida y moderación corresponden al servicio. Los usuarios crean y leen sus propios reportes.
 - `service_role` evita RLS: no usarlo para consultas sociales del navegador. Las operaciones privilegiadas deben comprobar explícitamente actor y audiencia.
 

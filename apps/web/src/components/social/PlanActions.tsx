@@ -104,7 +104,7 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
           <Share2 size={19}/>
         </button>}
       {plan.distributable&&audience.id&&<GroupPicker groups={audience.groups} occurrenceId={plan.occurrence_id}
-        userId={audience.id} contributions={plan.contributions}/>}
+        userId={audience.id} contributions={plan.contributions} recurring={Boolean(plan.rrule)}/>}
       {showGoing&&!goingCard?<button disabled={busy} className="pill ml-auto flex items-center gap-1" aria-pressed={going}
         onClick={()=>act(going?"not_going":"going")}>
         {going&&<Check size={15}/>}{going?"Ya no voy":"Voy"}
