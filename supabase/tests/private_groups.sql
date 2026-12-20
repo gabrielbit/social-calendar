@@ -58,7 +58,9 @@ begin
   assert (select name is null from public.preview_group_invitation(invite));
   assert not has_table_privilege('public.plan_groups', 'select');
   assert not has_table_privilege('public.group_plans', 'select');
+  assert not has_table_privilege('public.group_series', 'select');
   assert not has_function_privilege('public.accept_group_invitation(uuid)', 'execute');
+  assert not has_function_privilege('public.edit_group_plans(uuid, uuid[], uuid[], text)', 'execute');
 
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', member_id::text, true);
@@ -105,6 +107,7 @@ begin
 
   perform public.edit_group_plans(occurrence, array[dance, dance], '{}');
   assert (select count(*) = 1 from public.group_plans);
+  assert not exists (select from public.group_series);
   assert not exists (select from public.plan_saves);
   assert not exists (select from public.plan_reposts where user_id = member_id);
   perform public.edit_group_plans(occurrence, '{}', array[dance]);
@@ -140,6 +143,31 @@ begin
   perform public.edit_group_plans(occurrence, '{}', array[dance, music]);
   assert not exists (select from public.group_plans);
   assert exists (select from public.plan_saves where occurrence_id = occurrence);
+  perform public.edit_group_plans(occurrence, array[dance], '{}');
+
+  -- Una serie se suma entera y las fechas nuevas heredan el aporte.
+  reset role;
+  update public.events set rrule = 'FREQ=WEEKLY' where id = event;
+  insert into public.event_occurrences (event_id, starts_at, ends_at)
+    values (event, now() + interval '7 days', now() + interval '7 days 1 hour');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', admin_id::text, true);
+  perform public.edit_group_plans(occurrence, '{}', array[dance]);
+  perform public.edit_group_plans(occurrence, array[dance], '{}', 'series');
+  assert (select count(*) = 2 from public.group_plans where group_id = dance);
+  assert exists (select from public.group_series where group_id = dance and event_id = event);
+  reset role;
+  insert into public.event_occurrences (event_id, starts_at, ends_at)
+    values (event, now() + interval '14 days', now() + interval '14 days 1 hour');
+  set local role authenticated;
+  assert (select count(*) = 3 from public.group_plans where group_id = dance);
+  perform public.edit_group_plans(occurrence, '{}', array[dance], 'occurrence');
+  assert (select count(*) = 2 from public.group_plans where group_id = dance);
+  assert exists (select from public.group_series where group_id = dance and event_id = event);
+  perform public.edit_group_plans(occurrence, array[dance], '{}', 'series');
+  perform public.edit_group_plans(occurrence, '{}', array[dance], 'series');
+  assert not exists (select from public.group_plans where group_id = dance);
+  assert not exists (select from public.group_series where group_id = dance);
   perform public.edit_group_plans(occurrence, array[dance], '{}');
 
   -- Retirar visibilidad de origen oculta incluso aportes previos.

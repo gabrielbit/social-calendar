@@ -9,7 +9,8 @@ import { createClient } from "@/lib/supabase/client";
 import type { PlanGroup as Group } from "@/lib/social";
 import { groupSelection, type GroupSelection } from "./group-selection";
 
-type PickerProps = GroupSelection & { occurrenceId: string };
+type PickerProps = GroupSelection & { occurrenceId: string; recurring?: boolean };
+type GroupScope = "occurrence" | "series";
 
 const errors: Record<string, string> = {
   group_profile_required: "Completá tu perfil para participar.",
@@ -138,10 +139,11 @@ export function GroupPicker(props: PickerProps) {
   );
 }
 
-function Destinations({ groups, contributions, occurrenceId, userId }: PickerProps) {
+function Destinations({ groups, contributions, occurrenceId, userId, recurring = false }: PickerProps) {
   const action = useGroupAction();
   const [edits, setEdits] = useState<Record<string, boolean>>({});
   const [names, setNames] = useState<Record<string, string> | null>(null);
+  const [askingScope, setAskingScope] = useState(false);
   const { destinations, add, remove } = groupSelection({ groups, contributions, userId }, edits);
 
   // Cargar identidades solo al abrir el selector, no por cada fila del Muro.
@@ -155,14 +157,21 @@ function Destinations({ groups, contributions, occurrenceId, userId }: PickerPro
     return () => { active = false; };
   }, [userId, contributions]);
 
-  function save() {
+  function save(scope: GroupScope = "occurrence") {
+    if (recurring && !askingScope) {
+      setAskingScope(true);
+      return;
+    }
     action.run(async () => {
       const { error } = await createClient().rpc("edit_group_plans", {
-        p_occurrence_id: occurrenceId, p_add: add, p_remove: remove,
+        p_occurrence_id: occurrenceId, p_add: add, p_remove: remove, p_scope: scope,
       });
       if (error) throw error;
       setEdits({});
-      return "Cambios guardados. Tu agenda personal no cambió.";
+      setAskingScope(false);
+      return scope === "series"
+        ? "Cambios guardados en todas las fechas de la serie. Tu agenda personal no cambió."
+        : "Cambios guardados. Tu agenda personal no cambió.";
     });
   }
 
@@ -185,7 +194,10 @@ function Destinations({ groups, contributions, occurrenceId, userId }: PickerPro
                     className="size-4 shrink-0 accent-accent"
                     checked={checked}
                     disabled={locked}
-                    onChange={(event) => setEdits({ ...edits, [group.id]: event.target.checked })}
+                    onChange={(event) => {
+                      setAskingScope(false);
+                      setEdits({ ...edits, [group.id]: event.target.checked });
+                    }}
                   />
                   <span className="min-w-0 break-words">
                     {group.name}
@@ -201,14 +213,37 @@ function Destinations({ groups, contributions, occurrenceId, userId }: PickerPro
             })}
           </fieldset>
           {names && !names[userId] && <p role="alert">No pudimos verificar tu nombre. Volvé a abrir el selector.</p>}
-          <button type="button" className="btn-primary" onClick={save}
-            disabled={action.pending || !names?.[userId] || !(add.length || remove.length)}>
-            Aplicar cambios
-          </button>
+          {askingScope ? (
+            <div className="space-y-3 rounded-xl bg-surface p-3">
+              <p className="font-medium">Este plan se repite. ¿Qué fechas querés cambiar?</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-secondary" disabled={action.pending}
+                  onClick={() => save("occurrence")}>
+                  Solo esta fecha
+                </button>
+                <button type="button" className="btn-primary" disabled={action.pending}
+                  onClick={() => save("series")}>
+                  Todas las fechas
+                </button>
+                <button type="button" className="pill" disabled={action.pending}
+                  onClick={() => setAskingScope(false)}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn-primary" onClick={() => save()}
+              disabled={action.pending || !names?.[userId] || !(add.length || remove.length)}>
+              Aplicar cambios
+            </button>
+          )}
         </>
       ) : <p>Todavía no tenés grupos. Creá uno para sumar este plan.</p>}
       {action.feedback}
-      <CreateGroup action={action} onCreated={(id) => setEdits({ ...edits, [id]: true })} />
+      <CreateGroup action={action} onCreated={(id) => {
+        setAskingScope(false);
+        setEdits({ ...edits, [id]: true });
+      }} />
     </div>
   );
 }
