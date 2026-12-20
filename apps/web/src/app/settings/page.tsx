@@ -17,7 +17,7 @@ export default async function SettingsPage() {
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "display_name, slug, bio, birthday_month, birthday_day, birthday_visibility, public_location, instagram_handle, whatsapp_phone, contact_email, allow_contact",
+      "display_name, slug, avatar_url, bio, birthday_month, birthday_day, birthday_visibility, public_location, instagram_handle, whatsapp_phone, contact_email, allow_contact",
     )
     .eq("id", user.id)
     .maybeSingle();

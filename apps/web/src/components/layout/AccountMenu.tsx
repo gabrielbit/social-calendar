@@ -62,7 +62,7 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
         onClick={() => setOpen((current) => !current)}
       >
         {avatarUrl ? (
-          <Image src={avatarUrl} alt="" width={32} height={32} className="size-8 object-cover" />
+          <Image src={avatarUrl} alt="" width={32} height={32} unoptimized className="size-8 object-cover" />
         ) : (
           <span aria-hidden>{initials(name)}</span>
         )}

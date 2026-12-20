@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { profileMediaUrl } from "@/lib/profile-media";
 
 function googleAvatarUrl(user: {
   user_metadata?: Record<string, unknown>;
@@ -27,13 +28,15 @@ export async function Nav() {
     "Cuenta";
 
   let profile = "/auth/login";
+  let avatarUrl = user ? googleAvatarUrl(user) : null;
   if (user) {
     const { data } = await supabase
       .from("profiles_public")
-      .select("slug")
+      .select("slug, avatar_url")
       .eq("id", user.id)
       .maybeSingle();
     profile = data ? `/a/${data.slug}` : "/onboarding";
+    avatarUrl = data ? profileMediaUrl(data.avatar_url) : googleAvatarUrl(user);
   }
 
   return (
@@ -55,7 +58,7 @@ export async function Nav() {
           </Suspense>
           {user ? (
             <>
-              <AccountMenu name={name} avatarUrl={googleAvatarUrl(user)} profilePath={profile} />
+              <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} />
             </>
           ) : (
             <Link href="/auth/login" className="btn-secondary px-3 py-1.5 text-sm">

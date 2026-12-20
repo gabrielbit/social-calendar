@@ -10,6 +10,7 @@ import {
   updatePreferences,
   updateProfile,
 } from "../services/profiles.js";
+import { importGoogleAvatar } from "../services/profile-avatar.js";
 
 const profilesRoutes: FastifyPluginAsync = async (app) => {
   app.post("/profiles/onboarding", { preHandler: [app.authenticate] }, async (request, reply) => {
@@ -17,6 +18,16 @@ const profilesRoutes: FastifyPluginAsync = async (app) => {
       const body = CreateProfileSchema.parse(request.body);
       const profile = await ensureOnboarding(request.user.id, body);
       return reply.code(201).send({ profile });
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/profiles/me/avatar/google", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      const profile = await importGoogleAvatar(request.user.id, request.user.user_metadata);
+      if (!profile) return reply.code(404).send({ error: "Profile not found", statusCode: 404 });
+      return { profile };
     } catch (error) {
       return handleRouteError(reply, error);
     }
