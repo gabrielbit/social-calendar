@@ -224,6 +224,7 @@ export function recurrenceLabel(
     const untilLabel = new Intl.DateTimeFormat("es", {
       day: "numeric",
       month: "long",
+      year: "numeric",
       timeZone: timezone,
     }).format(parsed);
     return `${label} · hasta el ${untilLabel}`;

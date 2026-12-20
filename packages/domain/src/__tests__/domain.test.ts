@@ -70,7 +70,10 @@ describe("recurrence", () => {
     expect(recurrenceLabel("FREQ=WEEKLY", "viernes")).toBe("Todos los viernes");
     expect(recurrenceLabel("FREQ=DAILY")).toBe("Todos los días");
     expect(recurrenceLabel("FREQ=WEEKLY;COUNT=8")).toBe("Cada semana · 8 fechas");
-    expect(recurrenceLabel("FREQ=WEEKLY;UNTIL=20261226T235959Z")).toBe("Cada semana · hasta el 26 de diciembre");
+    expect(recurrenceLabel("FREQ=WEEKLY;UNTIL=20261226T235959Z")).toBe("Cada semana · hasta el 26 de diciembre de 2026");
+    expect(recurrenceLabel("FREQ=WEEKLY;BYDAY=TU;UNTIL=20271223T025959Z", "martes")).toBe(
+      "Todos los martes · hasta el 22 de diciembre de 2027",
+    );
     expect(recurrenceLabel(null)).toBeNull();
   });
 

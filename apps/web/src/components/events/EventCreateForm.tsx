@@ -576,6 +576,17 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
                     value={repeatUntil}
                     onChange={(event) => setRepeatUntil(event.target.value)}
                   />
+                  {repeatUntil ? (
+                    <p className="mt-1 text-xs text-ink-muted">
+                      La serie termina el{" "}
+                      {new Intl.DateTimeFormat("es", {
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      }).format(new Date(`${repeatUntil}T12:00:00`))}
+                      .
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
               <p className="text-xs text-ink-muted sm:col-span-2">
