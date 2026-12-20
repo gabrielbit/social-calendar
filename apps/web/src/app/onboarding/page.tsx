@@ -79,6 +79,8 @@ function CompleteAccess() {
       }
       const actor = await ensureProfile(user);
       if (!active) return;
+      await clientApiPost("/profiles/me/avatar/google", {}).catch(() => undefined);
+      if (!active) return;
       profileReady.current = true;
       if (isAutoProfileSlug(actor.slug) && !resumeAfterIdentity.current) {
         setIdentity(actor);

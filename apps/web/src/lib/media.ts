@@ -59,3 +59,29 @@ export async function uploadEventImage(file: File): Promise<string> {
   const { data } = supabase.storage.from("media").getPublicUrl(path);
   return data.publicUrl;
 }
+
+export async function uploadProfileImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Eso no es una imagen");
+  }
+  if (file.size > MAX_EVENT_IMAGE_BYTES) {
+    throw new Error("La imagen pesa más de 8 MB");
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Tenés que iniciar sesión");
+
+  const path = `${user.id}/profile/${crypto.randomUUID()}.${extensionFor(file)}`;
+  const { error } = await supabase.storage.from("media").upload(path, file, {
+    contentType: file.type || "image/jpeg",
+    cacheControl: "3600",
+    upsert: false,
+  });
+  if (error) throw new Error(error.message || "No se pudo subir la imagen");
+
+  const { data } = supabase.storage.from("media").getPublicUrl(path);
+  return data.publicUrl;
+}

@@ -17,12 +17,14 @@ import { createClient } from "@/lib/supabase/client";
 import { ShareBar } from "@/components/agenda/ShareBar";
 import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
+import { ProfilePhotoField } from "@/components/settings/ProfilePhotoField";
 import { AgentMark } from "@/components/agent/AgentMark";
 
 type SettingsFormProps = {
   profile?: {
     display_name: string;
     slug: string;
+    avatar_url: string | null;
     bio: string | null;
     birthday_month: number | null;
     birthday_day: number | null;
@@ -70,6 +72,7 @@ export function SettingsForm({
     }) || profile?.slug || "",
   );
   const [usernameTouched, setUsernameTouched] = useState(Boolean(profile?.slug && !isAutoProfileSlug(profile.slug)));
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url ?? null);
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [publicLocation, setPublicLocation] = useState(profile?.public_location ?? "");
   const [allowContact, setAllowContact] = useState(profile?.allow_contact ?? true);
@@ -155,6 +158,12 @@ export function SettingsForm({
           <ShareBar title={profile.display_name} path={`/a/${profile.slug}`} label="Compartir mi perfil" primary />
         </div>
       )}
+
+      <ProfilePhotoField
+        avatarUrl={avatarUrl}
+        displayName={displayName || profile?.display_name || ""}
+        onChange={setAvatarUrl}
+      />
 
       <label className="block text-sm">
         <span className="text-ink-muted">Nombre</span>

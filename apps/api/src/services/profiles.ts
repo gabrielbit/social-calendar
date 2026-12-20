@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOwnerProfile, toPublicProfile, type OwnerProfileDto, type PublicProfileDto } from "../lib/mappers.js";
+import { ownMediaUrl } from "./profile-avatar.js";
 
 const UpdateProfileSchema = CreateProfileSchema.partial().extend({
   isPrivate: z.boolean().optional(),
@@ -173,7 +174,12 @@ export async function updateProfile(userId: string, input: UpdateProfileInput) {
   if (parsed.birthdayDay !== undefined) patch.birthday_day = parsed.birthdayDay;
   if (parsed.birthdayYear !== undefined) patch.birthday_year = parsed.birthdayYear;
   if (parsed.birthdayVisibility !== undefined) patch.birthday_visibility = parsed.birthdayVisibility;
-  if (parsed.avatarUrl !== undefined) patch.avatar_url = parsed.avatarUrl;
+  if (parsed.avatarUrl !== undefined) {
+    if (parsed.avatarUrl && !ownMediaUrl(userId, parsed.avatarUrl)) {
+      throw invalidContact("La foto tiene que estar subida a tu perfil");
+    }
+    patch.avatar_url = parsed.avatarUrl;
+  }
   if (parsed.coverUrl !== undefined) patch.cover_url = parsed.coverUrl;
   if (parsed.publicLocation !== undefined) patch.public_location = parsed.publicLocation;
   Object.assign(patch, parsedContactFields(parsed));
