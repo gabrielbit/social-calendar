@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Agenda Comunidad",
+    "slug": "agenda-comunidad",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "agendacomunidad",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0C0A16",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.agendacomunidad.app",
+      "infoPlist": {
+        "CFBundleDisplayName": "Agenda"
+      }
+    },
+    "android": {
+      "package": "com.agendacomunidad.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0C0A16",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [{ "scheme": "agendacomunidad" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0C0A16",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Agenda Comunidad usa tus fotos para el flyer del plan.",
+          "cameraPermission": "Agenda Comunidad usa la cámara para el flyer del plan.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

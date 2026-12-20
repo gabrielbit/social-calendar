@@ -7,6 +7,7 @@ Agenda pública composable para promotores, artistas y organizadores. Cada perfi
 | Capa | Tecnología |
 |------|------------|
 | Frontend | Next.js App Router (Vercel) — lecturas públicas con RLS |
+| App móvil | React Native + Expo (`apps/mobile`) para iOS y Android |
 | API escrituras | Fastify + TypeScript (Railway) |
 | Worker / cron | Node + TypeScript (Railway) |
 | Base de datos | Supabase (Postgres + PostGIS + RLS) |
@@ -17,6 +18,7 @@ Agenda pública composable para promotores, artistas y organizadores. Cada perfi
 ```
 agenda-comunidad/
   apps/web/          # Next.js
+  apps/mobile/       # React Native (iOS y Android)
   apps/api/          # Fastify REST
   apps/worker/       # Outbox + cron
   packages/domain/   # Lógica compartida
@@ -64,6 +66,7 @@ En terminales separadas:
 pnpm dev:web      # http://localhost:3000
 pnpm dev:api      # http://localhost:3001
 pnpm dev:worker   # loop outbox cada 15s
+pnpm dev:mobile   # Expo: iOS y Android
 ```
 
 Modo cron (un pase y salir, útil en Railway):

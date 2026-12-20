@@ -23,14 +23,14 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install
 
       - name: Typecheck
-        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker typecheck
+        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile typecheck
 
       - name: Test
-        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker test
+        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile test
