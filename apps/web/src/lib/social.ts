@@ -48,6 +48,36 @@ export type SocialData = {audience:Audience; events:SocialDate[]};
 export const ranges = {todo:"Próximos",hoy:"Hoy",semana:"Esta semana",finde:"Este finde",proxima:"Próxima semana"};
 export type PlanRange = keyof typeof ranges;
 export const defaultLayers = ["mine","following","suggested"];
+export const calendarExtraLayers = ["personal","fechas"];
+
+export function socialLayersKey(userId:string|null|undefined) {
+  return `agenda:layers:${userId??"guest"}`;
+}
+
+export function calendarExtrasKey(userId:string) {
+  return `agenda:calendar-layers:${userId}`;
+}
+
+export function zonePreferenceKey(userId:string|null|undefined) {
+  return `agenda:zone:${userId??"guest"}`;
+}
+
+export function resolveSocialLayers(opts:{
+  capas?:string|null;
+  grupo?:string|null;
+  solo?:string|null;
+  desde?:boolean;
+  preferred?:readonly string[]|null;
+  allowed:Iterable<string>;
+}) {
+  const allowed=new Set(opts.allowed);
+  const selected=opts.capas!=null ? opts.capas.split(",") :
+    opts.grupo ? [opts.grupo] :
+    opts.solo==="mine"||opts.solo==="going" ? [opts.solo] :
+    opts.desde ? defaultLayers :
+    [...(opts.preferred??defaultLayers)];
+  return selected.filter(id=>allowed.has(id)||id==="going");
+}
 
 export function dateWindow(now:Date, range:PlanRange, zone:string) {
   const local = toZonedTime(now,zone);
@@ -69,20 +99,25 @@ export function inLayer(event:SocialDate, layers:string[]) {
     event.contributions.some(c=>layers.includes(c.group_id));
 }
 
+export function planMatchesLocation(event:SocialDate, location:string, layers?:string[]) {
+  const needle=location.trim().toLocaleLowerCase("es");
+  if(!needle || !event.suggested) return true;
+  if(layers && inLayer(event, layers.filter(layer=>layer!=="suggested"))) return true;
+  return [event.zone,event.city,event.venue_name].some(value=>value?.toLocaleLowerCase("es").includes(needle));
+}
+
 export function filterPlans(events:SocialDate[], opts:{
   range:PlanRange; now:Date; zone:string; location:string; layers?:string[]; day?:string;
 }) {
   const {start,end}=dateWindow(opts.now,opts.range,opts.zone);
   const day = opts.day && fromZonedTime(`${opts.day}T00:00`,opts.zone);
   const nextDay = day && fromZonedTime(addDays(toZonedTime(day,opts.zone),1),opts.zone);
-  const location=opts.location.trim().toLocaleLowerCase("es");
   return events.filter(e=>{
     if(opts.layers && !inLayer(e,opts.layers)) return false;
     const begins=new Date(e.starts_at), ends=new Date(e.ends_at);
     if(day && nextDay ? (ends<=day || begins>=nextDay) : ends<=start || (end && begins>=end)) return false;
     // Location narrows discovery, never somebody's commitments or group layers.
-    return !location || !e.suggested || (opts.layers && inLayer(e,opts.layers.filter(l=>l!=="suggested"))) ||
-      [e.zone,e.city,e.venue_name].some(s=>s?.toLocaleLowerCase("es").includes(location));
+    return planMatchesLocation(e, opts.location, opts.layers);
   }).sort((a,b)=> (opts.layers ? Date.parse(a.starts_at)-Date.parse(b.starts_at) :
     Date.parse(b.activity_at)-Date.parse(a.activity_at) || Date.parse(a.starts_at)-Date.parse(b.starts_at))
     || a.occurrence_id.localeCompare(b.occurrence_id));

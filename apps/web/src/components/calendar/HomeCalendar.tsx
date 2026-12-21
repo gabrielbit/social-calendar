@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { addDays, addMonths, eachDayOfInterval, isSameMonth } from "date-fns";
 import {
   Building2,
@@ -36,7 +37,18 @@ import {
   zonedDayKey,
 } from "@/lib/dates";
 import type { HomeCalendarEvent, HomePersonalEvent, NetworkBirthday } from "@/lib/types";
-import { inLayer, type PlanGroup, type SocialDate } from "@/lib/social";
+import {
+  calendarExtraLayers,
+  calendarExtrasKey,
+  defaultLayers,
+  inLayer,
+  planMatchesLocation,
+  resolveSocialLayers,
+  socialLayersKey,
+  zonePreferenceKey,
+  type PlanGroup,
+  type SocialDate,
+} from "@/lib/social";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { cn } from "@/lib/utils";
 import { capaAnalytics, track } from "@/lib/analytics";
@@ -44,7 +56,7 @@ import { capaAnalytics, track } from "@/lib/analytics";
 type CalMode = "semana" | "mes";
 
 const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
-const DEFAULT_LAYERS = ["mine", "following", "going", "personal", "fechas"];
+const SOCIAL_LAYER_IDS = ["mine", "following", "venues", "going", "suggested"];
 
 type HomeCalendarProps = {
   events: SocialDate[];
@@ -52,7 +64,7 @@ type HomeCalendarProps = {
   personal: HomePersonalEvent[];
   birthdays: NetworkBirthday[];
   googleConnected: boolean;
-  storageKey: string;
+  userId: string;
   initialMode?: CalMode;
   initialDay?: string;
 };
@@ -95,21 +107,41 @@ function slotsFor(events: HomeCalendarEvent[]) {
   }));
 }
 
+function readStringArray(key: string): string[] | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (Array.isArray(saved) && saved.every((value) => typeof value === "string")) return saved;
+  } catch {
+    /* Layer preferences are optional. */
+  }
+  return null;
+}
+
+function isCalendarExtra(key: string) {
+  return calendarExtraLayers.includes(key);
+}
+
 export function HomeCalendar({
   events,
   groups,
   personal,
   birthdays,
   googleConnected,
-  storageKey,
+  userId,
   initialMode = "semana",
   initialDay,
 }: HomeCalendarProps) {
+  const params = useSearchParams();
   const [mode, setMode] = useState<CalMode>(initialMode);
   const [cursor, setCursor] = useState(() => (initialDay ? new Date(`${initialDay}T12:00`) : new Date()));
   const [focusDay, setFocusDay] = useState<string | null>(initialDay ?? null);
   const [openOccurrenceId, setOpenOccurrenceId] = useState<string | null>(null);
-  const [layers, setLayers] = useState<string[]>(() => [...DEFAULT_LAYERS, ...groups.map((group) => group.id)]);
+  const [layers, setLayers] = useState<string[]>(() => [...defaultLayers, ...calendarExtraLayers]);
+  const [location, setLocation] = useState("");
+  const layersKey = socialLayersKey(userId);
+  const extrasKey = calendarExtrasKey(userId);
+  const locationKey = zonePreferenceKey(userId);
+  const groupIds = groups.map((group) => group.id).join(",");
 
   const layerOptions = [
     { key: "mine", label: "Mi agenda", icon: Heart },
@@ -121,25 +153,39 @@ export function HomeCalendar({
     { key: "personal", label: "Personal", icon: Lock },
     { key: "fechas", label: "Fechas de mi red", icon: Cake },
   ];
-
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("e");
+    const search = new URLSearchParams(window.location.search);
+    const id = search.get("e");
     if (id) setOpenOccurrenceId(id);
+    const preferred = readStringArray(layersKey) ?? defaultLayers;
+    const savedExtras = readStringArray(extrasKey);
+    const extras = savedExtras
+      ? calendarExtraLayers.filter((key) => savedExtras.includes(key))
+      : [...calendarExtraLayers];
+    const social = resolveSocialLayers({
+      capas: search.get("capas"),
+      grupo: search.get("grupo"),
+      solo: search.get("solo"),
+      desde: search.has("desde"),
+      preferred,
+      allowed: [...SOCIAL_LAYER_IDS, ...groupIds.split(",").filter(Boolean)],
+    });
+    setLayers([...social, ...extras]);
     try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-      if (Array.isArray(saved) && saved.every((value) => typeof value === "string")) setLayers(saved);
+      const place = localStorage.getItem(locationKey) ?? localStorage.getItem("agenda:zone:guest") ?? "";
+      setLocation(place);
     } catch {
-      /* Layer preferences are optional. */
+      /* Zone preference is optional. */
     }
-  }, [storageKey]);
+  }, [layersKey, extrasKey, locationKey, groupIds]);
 
   const weekStart = useMemo(() => startOfWeekMonday(cursor), [cursor]);
   const monthStart = useMemo(() => startOfMonthZoned(cursor), [cursor]);
   const todayKey = zonedDayKey(new Date());
 
   const visibleEvents = useMemo(
-    () => events.filter((event) => inLayer(event, layers)).map(toTile),
-    [events, layers],
+    () => events.filter((event) => inLayer(event, layers) && planMatchesLocation(event, location, layers)).map(toTile),
+    [events, layers, location],
   );
   const showPersonal = layers.includes("personal");
   const showBirthdays = layers.includes("fechas");
@@ -178,15 +224,37 @@ export function HomeCalendar({
     setFocusDay(null);
   }
 
+  function vistaHref(vista: "lista" | "semana" | "mes") {
+    const query = new URLSearchParams(params.toString());
+    query.set("vista", vista);
+    const social = layers.filter((value) => !isCalendarExtra(value));
+    query.set("capas", social.join(","));
+    query.delete("grupo");
+    query.delete("solo");
+    query.delete("desde");
+    return `/mi-agenda?${query.toString()}`;
+  }
+
   function toggleLayer(key: string) {
     setLayers((current) => {
       const active = !current.includes(key);
       track("calendario", "filtro", capaAnalytics(key), { valor: active ? "activar" : "desactivar" });
       const next = active ? [...current, key] : current.filter((value) => value !== key);
+      const extras = next.filter(isCalendarExtra);
+      const social = next.filter((value) => !isCalendarExtra(value));
       try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
+        localStorage.setItem(extrasKey, JSON.stringify(extras));
+        if (!isCalendarExtra(key)) localStorage.setItem(layersKey, JSON.stringify(social));
       } catch {
         /* Layer preferences are optional. */
+      }
+      if (!isCalendarExtra(key)) {
+        const query = new URLSearchParams(window.location.search);
+        query.set("capas", social.join(","));
+        query.delete("grupo");
+        query.delete("solo");
+        query.delete("desde");
+        window.history.replaceState(null, "", `/mi-agenda?${query.toString()}`);
       }
       return next;
     });
@@ -240,7 +308,7 @@ export function HomeCalendar({
             <ModeButton current={mode} value="mes" onSelect={setMode}>
               Mes
             </ModeButton>
-            <Link href="/mi-agenda?vista=lista" className="seg-opt" onClick={() => track("calendario", "cambiar", "vista", { valor: "lista" })}>
+            <Link href={vistaHref("lista")} className="seg-opt" onClick={() => track("calendario", "cambiar", "vista", { valor: "lista" })}>
               Lista
             </Link>
           </div>

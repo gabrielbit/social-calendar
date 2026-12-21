@@ -5,7 +5,7 @@ import { useRouter,useSearchParams } from "next/navigation";
 import { useState,useEffect } from "react";
 import { CalendarDays,MapPin,Search,SlidersHorizontal,X } from "lucide-react";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
-import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,resolveSocialLayers,socialLayersKey,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
 import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
 import { GroupManager } from "./Groups";
@@ -34,8 +34,8 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const [limit,setLimit]=useState(30);
   const [preferred,setPreferred]=useState(defaultLayers);
   const [agendasOpen,setAgendasOpen]=useState(false);
-  const key=`agenda:layers:${audience.id??"guest"}`;
-  const locationKey=`agenda:zone:${audience.id??"guest"}`;
+  const key=socialLayersKey(audience.id);
+  const locationKey=zonePreferenceKey(audience.id);
   const [clock,setClock]=useState(()=>new Date(now));
   const since=useWeeklyVisit(audience.id,range==="semana"&&!day);
   useEffect(()=>{
@@ -56,9 +56,14 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   const options=[{id:"mine",name:"Mi agenda"},{id:"following",name:"Siguiendo"},
     {id:"venues",name:"Lugares que sigo"},{id:"suggested",name:"Sugeridos"},...audience.groups];
   const layerNames=new Map(options.map(o=>[o.id,o.name]));
-  const selected=params.get("capas")?.split(",")??
-    (group?[group]:only==="mine"||only==="going"?[only]:params.has("desde")?defaultLayers:preferred);
-  const layers=selected.filter(id=>layerNames.has(id)||id==="going");
+  const layers=resolveSocialLayers({
+    capas:params.get("capas"),
+    grupo:group,
+    solo:only,
+    desde:params.has("desde"),
+    preferred,
+    allowed:options.map(option=>option.id),
+  });
   const mine=layers.length===1&&layers[0]==="mine";
   const going=layers.length===1&&layers[0]==="going";
   const data=collapseRecurringPlans(filterPlans(events,{range,day,location,now:clock,zone,layers:calendar?layers:undefined}),calendar);

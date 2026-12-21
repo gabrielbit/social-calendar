@@ -21,7 +21,7 @@ export default async function CalendarPage({searchParams}:Props) {
     personal={extras.personal}
     birthdays={extras.birthdays}
     googleConnected={data.audience.connected}
-    storageKey={`agenda:calendar-layers:${data.audience.id}`}
+    userId={data.audience.id}
     initialMode={vista==="mes"?"mes":"semana"}
     initialDay={day}
   />;
