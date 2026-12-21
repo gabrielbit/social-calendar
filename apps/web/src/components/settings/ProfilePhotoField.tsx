@@ -48,7 +48,7 @@ export function ProfilePhotoField({ avatarUrl, displayName, onChange }: ProfileP
     return () => window.removeEventListener("paste", handlePaste);
   }, []);
 
-  async function useGooglePhoto() {
+  async function importGooglePhoto() {
     setError(null);
     setBusy(true);
     try {
@@ -111,7 +111,7 @@ export function ProfilePhotoField({ avatarUrl, displayName, onChange }: ProfileP
             }}
           />
           {!avatarUrl && googleAvailable ? (
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => void useGooglePhoto()}>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => void importGooglePhoto()}>
               Usar foto de Google
             </button>
           ) : null}
