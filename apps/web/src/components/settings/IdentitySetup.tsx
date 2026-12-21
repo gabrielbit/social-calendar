@@ -9,6 +9,7 @@ import {
   suggestedProfileSlug,
 } from "@agenda/domain";
 import { clientApiPatch } from "@/lib/api-client";
+import { track } from "@/lib/analytics";
 
 type IdentitySetupProps = {
   displayName: string;
@@ -71,6 +72,7 @@ export function IdentitySetup({
             ? { instagramHandle: instagram.trim(), allowContact: true }
             : {}),
         });
+        track(onSaved ? "onboarding" : "perfil", "guardar", "perfil");
         onSaved?.({ displayName: nextName, slug: nextSlug });
         router.refresh();
         if (!onSaved) router.replace(`/a/${nextSlug}`);

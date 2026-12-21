@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { clientApiDelete, clientApiPost } from "@/lib/api-client";
+import { track } from "@/lib/analytics";
 
 type VenueFollowButtonProps = {
   slug: string;
@@ -24,6 +25,7 @@ export function VenueFollowButton({
 
   async function toggle() {
     if (!loggedIn) {
+      track("lugar", "pedir", "acceso", { valor: "seguir" });
       router.push(`/auth/login?next=/l/${slug}`);
       return;
     }
@@ -32,6 +34,7 @@ export function VenueFollowButton({
       const res = following
         ? await clientApiDelete<{ following: boolean; followersCount: number }>(`/venues/${slug}/follow`)
         : await clientApiPost<{ following: boolean; followersCount: number }>(`/venues/${slug}/follow`, {});
+      track("lugar", following ? "dejar" : "seguir", "lugar");
       setFollowing(res.following);
       setCount(res.followersCount);
     } finally {

@@ -17,6 +17,7 @@ import { InstagramSource } from "@/components/events/InstagramSource";
 import { formatEventClock, formatEventDate } from "@/lib/dates";
 import { rememberedSection, returnToLabel, safeReturnPath } from "@/lib/return-to";
 import type { OccurrenceDetail } from "@/lib/types";
+import { track } from "@/lib/analytics";
 
 type EventDetailViewProps = {
   occurrence: OccurrenceDetail;
@@ -82,6 +83,7 @@ export function EventDetailView({
   }
 
   function openEditor() {
+    track("ficha", "editar", "evento", { ocurrencia: occurrence.id });
     const href = editorHref();
     if (navigateAway) navigateAway(href);
     else router.push(href);
@@ -93,6 +95,7 @@ export function EventDetailView({
       await clientApiPost(`/events/occurrences/${occurrence.id}/cancel`, {
         scope: recurring ? scope : "this",
       });
+      track("ficha", "suspender", "fecha", { ocurrencia: occurrence.id, valor: recurring ? scope : "this" });
       setSuspendOpen(false);
       router.refresh();
     } catch (error) {
@@ -189,6 +192,7 @@ export function EventDetailView({
               <Link
                 href={`/l/${event.venue.slug}`}
                 className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
+                onClick={() => track("ficha", "abrir", "lugar", { ocurrencia: occurrence.id })}
               >
                 {placeLine}
               </Link>
@@ -200,6 +204,7 @@ export function EventDetailView({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs text-ink-muted underline decoration-divider underline-offset-4 hover:text-accent-300"
+                    onClick={() => track("ficha", "abrir", "mapa", { ocurrencia: occurrence.id })}
                   >
                     (Mapa)
                   </a>
@@ -212,6 +217,7 @@ export function EventDetailView({
               target="_blank"
               rel="noopener noreferrer"
               className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
+              onClick={() => track("ficha", "abrir", "mapa", { ocurrencia: occurrence.id })}
             >
               {placeLine}
             </a>
@@ -234,10 +240,10 @@ export function EventDetailView({
             <Link className="text-accent" href={`/a/${post.slug}`}>{post.name}</Link>
             {post.note?`: «${post.note}»`:" compartió este plan"}
           </p>)}
-          <PlanActions key={`${plan.occurrence_id}-${plan.saved}-${plan.going}`} plan={plan} audience={occurrence.social.audience} showGoing goingCard/>
+          <PlanActions key={`${plan.occurrence_id}-${plan.saved}-${plan.going}`} plan={plan} audience={occurrence.social.audience} showGoing goingCard origen="ficha"/>
         </div>
       ):null}
-      {event.site_url&&!instagramUrl&&<a className="text-sm text-accent underline" href={event.site_url} rel="noopener noreferrer" target="_blank">Más información</a>}
+      {event.site_url&&!instagramUrl&&<a className="text-sm text-accent underline" href={event.site_url} rel="noopener noreferrer" target="_blank" onClick={() => track("ficha", "abrir", "enlace", { ocurrencia: occurrence.id })}>Más información</a>}
       {event.tickets_url || event.online_url ? (
         <div className="flex flex-wrap gap-2">
           {event.tickets_url ? (
@@ -246,6 +252,7 @@ export function EventDetailView({
               target="_blank"
               rel="noopener noreferrer"
               className="btn-secondary shrink-0 text-[13px]"
+              onClick={() => track("ficha", "abrir", "entradas", { ocurrencia: occurrence.id })}
             >
               <Ticket className="size-3.5" aria-hidden />
               Comprar entradas
@@ -257,6 +264,7 @@ export function EventDetailView({
               target="_blank"
               rel="noopener noreferrer"
               className="btn-secondary shrink-0 text-[13px]"
+              onClick={() => track("ficha", "abrir", "online", { ocurrencia: occurrence.id })}
             >
               <ExternalLink className="size-3.5" aria-hidden />
               Enlace online

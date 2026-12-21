@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useTransition } from "react";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 
 type ExploreFiltersProps = {
   tags: { slug: string; name: string }[];
@@ -23,6 +24,9 @@ export function ExploreFilters({ tags }: ExploreFiltersProps) {
       const params = new URLSearchParams(searchParams.toString());
       if (value) params.set(key, value);
       else params.delete(key);
+      if (key !== "zone") {
+        track("explorar", "filtro", key === "tag" ? "tema" : "fecha", { valor: value ? "aplicar" : "quitar" });
+      }
       startTransition(() => {
         router.push(`/explorar?${params.toString()}`);
       });
@@ -67,6 +71,7 @@ export function ExploreFilters({ tags }: ExploreFiltersProps) {
             placeholder="Palermo, Centro…"
             value={zone}
             onChange={(e) => update("zone", e.target.value)}
+            onBlur={(e) => track("explorar", "filtro", "zona", { valor: e.target.value.trim() ? "aplicar" : "quitar" })}
           />
         </label>
       </div>

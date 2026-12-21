@@ -19,6 +19,7 @@ import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { ProfilePhotoField } from "@/components/settings/ProfilePhotoField";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { track } from "@/lib/analytics";
 
 type SettingsFormProps = {
   profile?: {
@@ -97,6 +98,7 @@ export function SettingsForm({
   const [pending, startTransition] = useTransition();
 
   function handleLogout() {
+    track("ajustes", "cerrar", "sesion");
     startTransition(async () => {
       const supabase = createClient();
       await supabase.auth.signOut();
@@ -137,6 +139,7 @@ export function SettingsForm({
         });
         setAllowContact(wantsContact);
         setUsername(nextSlug);
+        track("ajustes", "guardar", "perfil");
         setMessage("Cambios guardados");
         router.refresh();
       } catch (err) {
@@ -155,7 +158,7 @@ export function SettingsForm({
               /a/{profile.slug}
             </Link>
           </p>
-          <ShareBar title={profile.display_name} path={`/a/${profile.slug}`} label="Compartir mi perfil" primary />
+          <ShareBar title={profile.display_name} path={`/a/${profile.slug}`} label="Compartir mi perfil" primary origen="ajustes" />
         </div>
       )}
 

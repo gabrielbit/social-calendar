@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { clientApiGet, clientApiPost } from "@/lib/api-client";
+import { track } from "@/lib/analytics";
 
 const names = { google: "Google Calendar", microsoft: "Microsoft Outlook" };
 type Provider = keyof typeof names;
@@ -180,6 +181,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                     </p>
                     <button type="button" className="btn-primary" disabled={busy || !email.trim().includes("@")}
                       onClick={() => act(async () => {
+                        track(occurrenceId ? "ficha" : "ajustes", "conectar", "calendario", { valor: provider });
                         const res = await fetch(`/auth/${provider}-calendar`, {
                           method: "POST", headers: { "Content-Type": "application/json", "x-calendar": "connect" },
                           body: JSON.stringify({ email: email.trim(), occurrenceId }),
@@ -198,9 +200,9 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                       {provider === "microsoft" && " Después, revocá el permiso en tu cuenta Microsoft."}
                     </p>
                     {active && <button type="button" className="btn-secondary" disabled={busy}
-                      onClick={() => disconnect(true)}>Retirar copias futuras y desconectar</button>}
+                      onClick={() => { track(occurrenceId ? "ficha" : "ajustes", "desconectar", "calendario", { valor: "retirar" }); disconnect(true); }}>Retirar copias futuras y desconectar</button>}
                     <button type="button" className="btn-secondary" disabled={busy}
-                      onClick={() => disconnect(false)}>Desconectar sin retirar copias</button>
+                      onClick={() => { track(occurrenceId ? "ficha" : "ajustes", "desconectar", "calendario", { valor: "conservar" }); disconnect(false); }}>Desconectar sin retirar copias</button>
                   </div>
                 )}
               </div>

@@ -9,6 +9,7 @@ import { isAutoProfileSlug } from "@agenda/domain";
 import { accessPath, completedPath, loginContext } from "@/lib/auth-return";
 import { cancelLogin, consumeLogin, pendingLogin, returnToPage } from "@/lib/social-login";
 import { createClient } from "@/lib/supabase/client";
+import { track } from "@/lib/analytics";
 
 type Identity = { id: string; displayName: string; slug: string };
 type Follow = { actor: Identity; target: string; name: string; isPrivate: boolean };
@@ -110,6 +111,7 @@ function CompleteAccess() {
             setError("No pudimos guardar el plan. Puede haber terminado o ya no estar disponible.");
             return;
           }
+          track("acceso", "completar", "guardado", { ocurrencia: action.target });
           destination = completedPath(next, "save", action.target);
         }
       }
@@ -141,6 +143,7 @@ function CompleteAccess() {
       }
       const result = await clientApiPost<{ status: string }>(`/community/follow/${action.target}`, {});
       if (result.status !== "following" && result.status !== "pending") throw new Error("Sin confirmar");
+      track("acceso", "completar", "seguimiento", { valor: result.status });
       const destination = completedPath(next, "follow", action.target, result.status === "pending");
       returnToPage(router, destination, scroll.current);
     } catch {

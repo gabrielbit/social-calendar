@@ -19,6 +19,7 @@ import { profileMediaUrl } from "@/lib/profile-media";
 import type { HomeCalendarEvent } from "@/lib/types";
 import type { VenueProfileEvent } from "@/lib/venue-queries";
 import { cn } from "@/lib/utils";
+import { TrackLink } from "@/components/analytics/TrackLink";
 
 const WEEKDAYS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 
@@ -138,8 +139,12 @@ export function VenueProfileClient({ slug, venueName, events }: VenueProfileClie
               return (
                 <li key={event.occurrence_id} className="p-4">
                   <div className="flex items-start gap-4">
-                    <Link
+                    <TrackLink
                       href={`/e/${event.occurrence_id}?volver=${returnParam}`}
+                      origen="lugar"
+                      accion="abrir"
+                      objeto="plan"
+                      params={{ ocurrencia: event.occurrence_id }}
                       className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-surface sm:size-20"
                     >
                       {cover ? (
@@ -156,17 +161,21 @@ export function VenueProfileClient({ slug, venueName, events }: VenueProfileClie
                           {event.title.charAt(0)}
                         </div>
                       )}
-                    </Link>
+                    </TrackLink>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-accent-300">
                         {dateLabel} · {timeLabel}
                       </p>
-                      <Link
+                      <TrackLink
                         href={`/e/${event.occurrence_id}?volver=${returnParam}`}
+                        origen="lugar"
+                        accion="abrir"
+                        objeto="plan"
+                        params={{ ocurrencia: event.occurrence_id }}
                         className="mt-0.5 block text-base font-medium text-ink hover:text-accent-300"
                       >
                         {event.title}
-                      </Link>
+                      </TrackLink>
                       <p className="mt-1 text-xs text-ink-muted">
                         Publicado por{" "}
                         <Link href={`/a/${event.author_slug}`} className="hover:text-ink">
@@ -244,6 +253,7 @@ export function VenueProfileClient({ slug, venueName, events }: VenueProfileClie
                 <div className="space-y-1">
                   {day.events.map((event) => (
                     <EventTile
+                      origen="lugar"
                       key={event.occurrence_id}
                       event={event}
                       month

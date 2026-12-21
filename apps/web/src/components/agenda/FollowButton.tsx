@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { clientApiDelete, clientApiPost } from "@/lib/api-client";
 import { socialLoginUrl } from "@/lib/social-login";
+import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
 type FollowButtonProps = {
   profileId: string;
@@ -13,6 +14,7 @@ type FollowButtonProps = {
   isPrivate?: boolean;
   initialPending?: boolean;
   displayName?: string;
+  origen?: AnalyticsOrigin;
 };
 
 type Status = "none" | "pending" | "following";
@@ -25,6 +27,7 @@ export function FollowButton({
   isPrivate = false,
   initialPending = false,
   displayName = agendaSlug,
+  origen = "perfil",
 }: FollowButtonProps) {
   const router = useRouter();
   const initialStatus = initialFollowing ? "following" : initialPending ? "pending" : "none";
@@ -35,6 +38,7 @@ export function FollowButton({
 
   function toggle() {
     if (!loggedIn) {
+      track(origen, "pedir", "acceso", { valor: "seguir" });
       router.push(socialLoginUrl("follow", profileId, displayName));
       return;
     }
@@ -42,9 +46,11 @@ export function FollowButton({
     startTransition(async () => {
       try {
         const path = `/community/follow/${profileId}`;
-        const result = status === "none"
+        const following = status === "none";
+        const result = following
           ? await clientApiPost<{ status: Status }>(path, {})
           : await clientApiDelete<{ status: Status }>(path);
+        track(origen, following ? "seguir" : "dejar", "perfil", { valor: result.status });
         setStatus(result.status);
         router.refresh();
       } catch (e) {

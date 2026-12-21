@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { DM_Sans } from "next/font/google";
+import { AnalyticsPageViews } from "@/components/analytics/AnalyticsPageViews";
+import { GoogleTagManager, GoogleTagManagerNoScript } from "@/components/analytics/GoogleTagManager";
 import { Nav } from "@/components/layout/Nav";
 import { SectionMemory } from "@/components/layout/SectionMemory";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -51,11 +53,14 @@ export default function RootLayout({
   return (
     <html lang="es" className={sans.variable}>
       <body className="min-h-dvh bg-canvas font-sans">
+        <GoogleTagManagerNoScript />
+        <GoogleTagManager />
         <div
           className="pointer-events-none fixed inset-x-0 top-0 z-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(155,135,245,0.2),transparent_70%)]"
           aria-hidden
         />
         <Suspense><SectionMemory /></Suspense>
+        <Suspense><AnalyticsPageViews /></Suspense>
         <Nav />
         <main className="relative pt-[calc(3.5rem+env(safe-area-inset-top))]">{children}</main>
         {modal}
