@@ -13,6 +13,7 @@ import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
 import { planSchedule } from "./event-schedule.js";
+import { assertVenueAssignable } from "./venues.js";
 
 export const PublisherSchema = z.object({
   id: z.string().uuid(),
@@ -62,6 +63,7 @@ async function findOrCreateVenue(userId: string, locationLabel: string): Promise
   const { data: existing } = await db
     .from("venues")
     .select("id")
+    .eq("kind", "address")
     .eq("created_by", userId)
     .eq("address", label)
     .maybeSingle();
@@ -69,7 +71,7 @@ async function findOrCreateVenue(userId: string, locationLabel: string): Promise
 
   const { data, error } = await db
     .from("venues")
-    .insert({ name, address: label, created_by: userId })
+    .insert({ name, address: label, kind: "address", created_by: userId, owner_id: userId })
     .select("id")
     .single();
   if (error || !data) {
@@ -254,6 +256,9 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
   const contact = await resolveEventContact(userId, publisher ? { allowContact: false, ...parsed } : parsed, {
     fillFromProfile: !publisher,
   });
+  if (parsed.venueId !== undefined && parsed.venueId !== null) {
+    await assertVenueAssignable(parsed.venueId, [userId, publisher?.id]);
+  }
   const venueId =
     parsed.venueId !== undefined && parsed.venueId !== null
       ? parsed.venueId
@@ -341,6 +346,9 @@ export async function updateEventSeries(userId: string, eventId: string, input: 
   if (parsed.locationLabel !== undefined) {
     patch.venue_id = (await venueIdFromLabel(userId, parsed.locationLabel)) ?? null;
   } else if (parsed.venueId !== undefined) {
+    if (parsed.venueId !== null) {
+      await assertVenueAssignable(parsed.venueId, [userId, parsed.publisher?.id]);
+    }
     patch.venue_id = parsed.venueId;
   }
   if (parsed.onlineUrl !== undefined) patch.online_url = parsed.onlineUrl;
