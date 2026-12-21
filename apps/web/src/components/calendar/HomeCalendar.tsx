@@ -38,6 +38,7 @@ import type { HomeCalendarEvent, HomePersonalEvent, NetworkBirthday } from "@/li
 import { inLayer, type PlanGroup, type SocialDate } from "@/lib/social";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { cn } from "@/lib/utils";
+import { capaAnalytics, track } from "@/lib/analytics";
 
 type CalMode = "semana" | "mes";
 
@@ -158,23 +159,28 @@ export function HomeCalendar({
   const label = mode === "mes" ? formatMonthLabel(monthStart) : formatWeekLabel(weekStart);
 
   function goToday() {
+    track("calendario", "filtro", "fecha", { valor: "hoy" });
     setCursor(new Date());
     setFocusDay(null);
   }
 
   function goPrev() {
+    track("calendario", "cambiar", "periodo", { valor: "anterior" });
     setCursor((current) => (mode === "mes" ? addMonths(current, -1) : addDays(startOfWeekMonday(current), -7)));
     setFocusDay(null);
   }
 
   function goNext() {
+    track("calendario", "cambiar", "periodo", { valor: "siguiente" });
     setCursor((current) => (mode === "mes" ? addMonths(current, 1) : addDays(startOfWeekMonday(current), 7)));
     setFocusDay(null);
   }
 
   function toggleLayer(key: string) {
     setLayers((current) => {
-      const next = current.includes(key) ? current.filter((value) => value !== key) : [...current, key];
+      const active = !current.includes(key);
+      track("calendario", "filtro", capaAnalytics(key), { valor: active ? "activar" : "desactivar" });
+      const next = active ? [...current, key] : current.filter((value) => value !== key);
       try {
         localStorage.setItem(storageKey, JSON.stringify(next));
       } catch {
@@ -232,7 +238,7 @@ export function HomeCalendar({
             <ModeButton current={mode} value="mes" onSelect={setMode}>
               Mes
             </ModeButton>
-            <Link href="/mi-agenda?vista=lista" className="seg-opt">
+            <Link href="/mi-agenda?vista=lista" className="seg-opt" onClick={() => track("calendario", "cambiar", "vista", { valor: "lista" })}>
               Lista
             </Link>
           </div>
@@ -318,6 +324,7 @@ export function HomeCalendar({
                     onClick={(event) => {
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                       event.preventDefault();
+                      track("calendario", "abrir", "plan", { ocurrencia: item.occurrence_id, valor: "personal" });
                       setOpenOccurrenceId(item.occurrence_id);
                     }}
                   >
@@ -454,7 +461,10 @@ function ModeButton({
       role="radio"
       aria-checked={selected}
       className={cn("seg-opt", selected && "seg-opt-on")}
-      onClick={() => onSelect(value)}
+      onClick={() => {
+        track("calendario", "cambiar", "vista", { valor: value });
+        onSelect(value);
+      }}
     >
       {children}
     </button>

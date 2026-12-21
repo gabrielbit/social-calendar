@@ -131,6 +131,7 @@ export default async function AgendaPage({ params }: Props) {
               displayName={profile.display_name}
               isPrivate={profile.is_private}
               loggedIn={Boolean(user)}
+              origen="perfil"
             />
           )}
           <ShareBar

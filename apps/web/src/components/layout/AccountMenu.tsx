@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { shareProfileLink } from "@/components/agenda/ShareBar";
+import { track } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/client";
 
 type AccountMenuProps = {
@@ -38,6 +39,7 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
   }, [open]);
 
   async function logout() {
+    track("cuenta", "cerrar", "sesion");
     const supabase = createClient();
     await supabase.auth.signOut();
     window.location.href = "/auth/login";
@@ -46,6 +48,8 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
   async function shareProfile() {
     if (!profilePath.startsWith("/a/")) return;
     const result = await shareProfileLink(name, profilePath);
+    if (result === "cancelled") return;
+    track("cuenta", "compartir", "perfil", { valor: result });
     if (result !== "copied") return;
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
@@ -87,7 +91,10 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
           <Link
             href="/settings"
             role="menuitem"
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              track("cuenta", "abrir", "ajustes");
+              setOpen(false);
+            }}
             className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-white/[0.04]"
           >
             <Settings className="size-4 text-ink-faint" aria-hidden />

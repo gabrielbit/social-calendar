@@ -6,6 +6,7 @@ import { useEffect,useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type {PlanChange,Snapshot} from "@/lib/social";
 import { formatEventDate,formatEventTime } from "@/lib/dates";
+import { track } from "@/lib/analytics";
 
 export function useWeeklyVisit(user:string|null,weekly:boolean) {
   const [since,setSince]=useState<number>();
@@ -36,7 +37,11 @@ export function Changes({changes}:{changes:PlanChange[]}) {
   async function review(id:string){
     const {error}=await createClient().rpc("set_plan_state",{p_id:id,p_action:"review"});
     setError(Boolean(error));
-    if(!error)router.refresh();
+    if(!error){
+      const path=window.location.pathname;
+      track(path.startsWith("/mi-agenda")?"calendario":"muro","revisar","cambio",{ocurrencia:id});
+      router.refresh();
+    }
   }
   return <section aria-label="Cambios en mis planes" className="mb-5 space-y-2">
     {changes.map(({title,occurrence_id:id,current_details:current,previous,going})=>

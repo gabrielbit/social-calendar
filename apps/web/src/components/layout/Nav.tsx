@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { TrackLink } from "@/components/analytics/TrackLink";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -61,9 +62,9 @@ export async function Nav() {
               <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} />
             </>
           ) : (
-            <Link href="/auth/login" className="btn-secondary px-3 py-1.5 text-sm">
+            <TrackLink href="/auth/login" origen="nav" accion="abrir" objeto="acceso" className="btn-secondary px-3 py-1.5 text-sm">
               Entrar
-            </Link>
+            </TrackLink>
           )}
         </div>
       </Container>

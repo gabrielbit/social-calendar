@@ -12,6 +12,7 @@ import {
 import { appUrl, eventDayKey, formatEventDate, formatEventTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useEventDetailClose, useEventDetailNavigateAway } from "./EventDetailDialog";
+import { track } from "@/lib/analytics";
 
 type EventActionsProps = {
   occurrenceId: string;
@@ -67,6 +68,7 @@ export function EventActions({
   });
 
   function downloadIcs() {
+    track("ficha", "descargar", "ics", { ocurrencia: occurrenceId });
     const ics = buildIcs(calendarPayload, `${occurrenceId}@agenda-comunidad`);
     const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -100,6 +102,7 @@ export function EventActions({
         href={calendarHref}
         className="btn-secondary text-sm"
         onClick={(event) => {
+          track("ficha", "ver", "calendario", { ocurrencia: occurrenceId });
           if (!navigateAway) return;
           event.preventDefault();
           navigateAway(calendarHref);
@@ -108,11 +111,11 @@ export function EventActions({
         <CalendarDays className="size-4" aria-hidden />
         Ver en calendario
       </Link>
-      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm">
+      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm" onClick={() => track("ficha", "compartir", "whatsapp", { ocurrencia: occurrenceId })}>
         <MessageCircle className="size-4" aria-hidden />
         WhatsApp
       </a>
-      <a href={googleUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm">
+      <a href={googleUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary text-sm" onClick={() => track("ficha", "agregar", "google", { ocurrencia: occurrenceId })}>
         <CalendarPlus className="size-4" aria-hidden />
         Google
       </a>

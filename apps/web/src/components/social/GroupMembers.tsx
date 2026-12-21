@@ -68,6 +68,7 @@ export function GroupMembers({ members, loggedIn = true }: GroupMembersProps) {
                 initialFollowing={member.following}
                 initialPending={member.pending}
                 loggedIn={loggedIn}
+                origen="grupo"
               />
             ) : href && member.is_me ? (
               <Link href={href} className="btn-secondary">

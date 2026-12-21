@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ExploreFilters } from "@/components/explore/ExploreFilters";
+import { ExploreSearchForm } from "@/components/explore/ExploreSearchForm";
 import { FollowButton } from "@/components/agenda/FollowButton";
 import { EventDayList } from "@/components/events/EventDayList";
 import { Container } from "@/components/layout/Container";
@@ -52,13 +53,10 @@ export default async function ExplorarPage({ searchParams }: Props) {
   return (
     <Container className="py-8 sm:py-12">
       <PageHeader title="Explorar" description="Buscá una persona o un plan." />
-      <form action="/explorar" role="search" className="mb-6 flex gap-2">
-        <input key={q} className="input-field min-w-0 flex-1" name="q" type="search" defaultValue={q}
-          maxLength={120} aria-label="Buscar personas y planes" placeholder="Nombre, @usuario o título del plan" />
-        {(["from", "to", "tag", "zone"] as const).map((key) => params[key]
-          ? <input key={key} type="hidden" name={key} value={params[key]} /> : null)}
-        <button className="btn-accent" type="submit">Buscar</button>
-      </form>
+      <ExploreSearchForm
+        q={q}
+        hidden={(["from", "to", "tag", "zone"] as const).flatMap((key) => params[key] ? [{ name: key, value: params[key]! }] : [])}
+      />
 
       {q ? (
         <section className="mb-8" aria-label="Personas">
@@ -75,7 +73,7 @@ export default async function ExplorarPage({ searchParams }: Props) {
                 {person.id !== user?.id ? (
                   <FollowButton profileId={person.id} agendaSlug={person.slug} displayName={person.display_name}
                     isPrivate={person.is_private} initialFollowing={following.has(person.id)}
-                    initialPending={pending.has(person.id)} loggedIn={Boolean(user)} />
+                    initialPending={pending.has(person.id)} loggedIn={Boolean(user)} origen="explorar" />
                 ) : null}
               </li>
             ))}

@@ -8,8 +8,9 @@ import { FollowButton } from "@/components/agenda/FollowButton";
 import { createClient } from "@/lib/supabase/client";
 import type { PlanGroup as Group } from "@/lib/social";
 import { groupSelection, type GroupSelection } from "./group-selection";
+import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
-type PickerProps = GroupSelection & { occurrenceId: string; recurring?: boolean };
+type PickerProps = GroupSelection & { occurrenceId: string; recurring?: boolean; origen?: AnalyticsOrigin };
 type GroupScope = "occurrence" | "series";
 
 const errors: Record<string, string> = {
@@ -90,6 +91,7 @@ function CreateGroup({ onCreated, action }: {
         action.run(async () => {
           const { data, error } = await createClient().rpc("create_plan_group", { p_name: name.trim() });
           if (error) throw error;
+          track("grupo", "crear", "grupo");
           setName("");
           onCreated(data);
           return `Creaste ${name.trim()}.`;
@@ -125,6 +127,7 @@ export function GroupPicker(props: PickerProps) {
         className={`plan-button ${props.contributions.length ? "text-accent" : ""}`}
         onClick={(event) => {
           event.stopPropagation();
+          track(props.origen ?? "ficha", "abrir", "grupo", { ocurrencia: props.occurrenceId });
           setOpen(true);
         }}
       >
@@ -132,14 +135,14 @@ export function GroupPicker(props: PickerProps) {
       </button>
       {open && (
         <GroupDialog title="Sumar a grupo" close={() => setOpen(false)}>
-          <Destinations {...props} />
+          <Destinations {...props} origen={props.origen ?? "ficha"} />
         </GroupDialog>
       )}
     </>
   );
 }
 
-function Destinations({ groups, contributions, occurrenceId, userId, recurring = false }: PickerProps) {
+function Destinations({ groups, contributions, occurrenceId, userId, recurring = false, origen = "ficha" }: PickerProps) {
   const action = useGroupAction();
   const [edits, setEdits] = useState<Record<string, boolean>>({});
   const [names, setNames] = useState<Record<string, string> | null>(null);
@@ -167,6 +170,7 @@ function Destinations({ groups, contributions, occurrenceId, userId, recurring =
         p_occurrence_id: occurrenceId, p_add: add, p_remove: remove, p_scope: scope,
       });
       if (error) throw error;
+      track(origen, "sumar", "grupo", { ocurrencia: occurrenceId, valor: scope, altas: add.length, bajas: remove.length });
       setEdits({});
       setAskingScope(false);
       return scope === "series"
@@ -256,7 +260,7 @@ export function GroupManager({ groups }: { groups: Group[] }) {
   return (
     <>
       <button type="button" className="btn-secondary px-2 sm:px-4" aria-label="Grupos"
-        aria-haspopup="dialog" onClick={() => { setSelected(""); setOpen(true); }}>
+        aria-haspopup="dialog" onClick={() => { track("calendario", "abrir", "grupos"); setSelected(""); setOpen(true); }}>
         <Users className="size-4" aria-hidden /> <span className="hidden sm:inline">Grupos</span>
       </button>
       {open && (
@@ -343,6 +347,7 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
         p_group_id: group.id, p_issue: issue,
       }).maybeSingle<{ token: string; expires_at: string }>();
       if (error) throw error;
+      track("grupo", issue ? "crear" : "revocar", "invitacion");
       setLink(data ? `${window.location.origin}/invitacion/${data.token}` : "");
       setCopyStatus("");
       setExpires(data?.expires_at ?? "");
@@ -361,6 +366,7 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
         p_group_id: group.id, p_user_id: member.user_id,
       });
       if (error) throw error;
+      track("grupo", leaving ? "salir" : "quitar", "miembro");
       if (leaving) back();
       setMembers(members.filter((m) => m.user_id !== member.user_id));
       setLink("");
@@ -372,6 +378,7 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
+      track("grupo", "copiar", "invitacion");
       setCopyStatus("Enlace copiado.");
     } catch {
       setCopyStatus("Seleccioná y copiá el enlace de arriba.");
@@ -450,6 +457,7 @@ function GroupDetails({ group, back, close }: { group: Group; back: () => void; 
                       initialFollowing={member.following}
                       initialPending={member.pending}
                       loggedIn
+                      origen="grupo"
                     />
                   ) : null}
                   {member.user_id !== group.owner_id && (admin || member.user_id === me) && (
@@ -477,6 +485,7 @@ export function AcceptGroupInvitation({ token }: { token: string }) {
         onClick={() => action.run(async () => {
           const { data, error } = await createClient().rpc("accept_group_invitation", { p_token: token });
           if (error) throw error;
+          track("invitacion", "aceptar", "grupo");
           router.replace(`/grupos/${data}`);
           return "Ya sos parte del grupo.";
         })}>

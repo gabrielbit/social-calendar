@@ -11,9 +11,10 @@ import { GroupPicker } from "./Groups";
 import { CalendarOffer } from "@/components/settings/CalendarOffer";
 import { useEventDetailNavigateAway } from "@/components/events/EventDetailDialog";
 import { appUrl, eventDayKey } from "@/lib/dates";
+import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
-export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
-  plan:SocialDate; audience:Audience; showGoing?:boolean; goingCard?:boolean;
+export function PlanActions({plan,audience,showGoing=false,goingCard=false,origen="ficha"}:{
+  plan:SocialDate; audience:Audience; showGoing?:boolean; goingCard?:boolean; origen?:AnalyticsOrigin;
 }) {
   const [declined,setDeclined]=useState(false);
   const router=useRouter();
@@ -30,6 +31,7 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
   const calendar=`/mi-agenda?solo=mine&fecha=${eventDayKey(plan.starts_at,plan.timezone)}`;
 
   function login(save=false) {
+    track(origen,"pedir","acceso",{valor:save?"guardar":"accion",ocurrencia:plan.occurrence_id});
     const href=socialLoginUrl(save?"save":"return",plan.occurrence_id,plan.title);
     if(navigate) navigate(href); else router.push(href);
   }
@@ -39,14 +41,17 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
     try {
       if(navigator.share){
         await navigator.share({title:plan.title,url});
+        track(origen,"compartir","plan",{valor:"nativo",ocurrencia:plan.occurrence_id});
         return;
       }
       await navigator.clipboard.writeText(url);
+      track(origen,"compartir","plan",{valor:"copiado",ocurrencia:plan.occurrence_id});
       setMessage("Enlace copiado");
     } catch(error) {
       if(error instanceof DOMException&&error.name==="AbortError") return;
       try {
         await navigator.clipboard.writeText(url);
+        track(origen,"compartir","plan",{valor:"copiado",ocurrencia:plan.occurrence_id});
         setMessage("Enlace copiado");
       } catch {
         setMessage("No se pudo compartir. Volvé a intentar.");
@@ -66,6 +71,15 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
           p_id:plan.occurrence_id,p_action:removing?"remove_confirmed":action,p_note:nextNote,
         });
         if(error) { setMessage(error.message);return; }
+        const measured={
+          save:["guardar","plan"],
+          unsave:["quitar","plan"],
+          going:["marcar","voy"],
+          not_going:["quitar","voy"],
+          repost:savingNote?["comentar","repost"]:["repostear","plan"],
+          unrepost:["quitar","repost"],
+        }[action] as [string,string];
+        track(origen,measured[0],measured[1],{ocurrencia:plan.occurrence_id});
         if(action==="save"||action==="going") setSaved(true);
         if(action==="going") setGoing(true);
         if(action==="not_going"||action==="unsave") setGoing(false);
@@ -104,7 +118,7 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false}:{
           <Share2 size={19}/>
         </button>}
       {plan.distributable&&audience.id&&<GroupPicker groups={audience.groups} occurrenceId={plan.occurrence_id}
-        userId={audience.id} contributions={plan.contributions} recurring={Boolean(plan.rrule)}/>}
+        userId={audience.id} contributions={plan.contributions} recurring={Boolean(plan.rrule)} origen={origen}/>}
       {showGoing&&!goingCard?<button disabled={busy} className="pill ml-auto flex items-center gap-1" aria-pressed={going}
         onClick={()=>act(going?"not_going":"going")}>
         {going&&<Check size={15}/>}{going?"Ya no voy":"Voy"}

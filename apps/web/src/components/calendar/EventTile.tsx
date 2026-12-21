@@ -8,6 +8,7 @@ import { formatDuration, formatEventClock } from "@/lib/dates";
 import { VERTICAL_RATIO, useFlyerRatio } from "@/lib/flyer-ratio";
 import type { HomeCalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 
 type EventTileProps = {
   event: HomeCalendarEvent;
@@ -44,6 +45,7 @@ export function EventTile({ event, compact = false, month = false, onOpen }: Eve
     if (eventClick.metaKey || eventClick.ctrlKey || eventClick.shiftKey || eventClick.altKey) return;
     if (eventClick.button !== 0) return;
     eventClick.preventDefault();
+    track("calendario", "abrir", "plan", { ocurrencia: event.occurrence_id });
     onOpen(event.occurrence_id);
   }
 

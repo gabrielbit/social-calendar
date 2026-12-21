@@ -9,6 +9,7 @@ import { authErrorMessage } from "@/lib/auth-errors";
 import { accessPath, loginContext } from "@/lib/auth-return";
 import { cancelLogin, finishPasswordLogin, pendingLogin, returnToPage } from "@/lib/social-login";
 import { createClient } from "@/lib/supabase/client";
+import { track } from "@/lib/analytics";
 
 type Mode = "email" | "password" | "signup";
 type Props = { initialMode?: Mode; checkEmail?: boolean };
@@ -71,6 +72,11 @@ function AccessOptions({ initialMode = "email", checkEmail = false }: Props) {
     setError(null);
     setResent(false);
     setLoading(true);
+    const measured: [string, string] = method === "google" ? ["entrar", "google"]
+      : method === "signup" ? ["crear", "cuenta"]
+      : method === "password" ? ["entrar", "contrasena"]
+      : ["entrar", "correo"];
+    track("acceso", measured[0], measured[1], { valor: checkEmail ? "reenviar" : signup ? "alta" : "acceso" });
     try {
       const { auth } = createClient();
       const callback = new URL(accessPath("/auth/callback", context), window.location.origin).href;
@@ -217,6 +223,7 @@ function AccessOptions({ initialMode = "email", checkEmail = false }: Props) {
           </>
         )}
         <button type="button" onClick={() => {
+          track("acceso", "cancelar", "acceso");
           cancelLogin(context);
           returnToPage(router, /^\/(events|settings)(\/|$)/.test(next) ? "/" : next, pending?.scroll);
         }}>

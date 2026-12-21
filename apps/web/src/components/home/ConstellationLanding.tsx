@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TrackLink } from "@/components/analytics/TrackLink";
 import { LivingConstellation } from "@/components/home/LivingConstellation";
 import type { LivingGraph } from "@/lib/living-constellation";
 
@@ -50,15 +50,15 @@ export function ConstellationLanding({ graph }: { graph: LivingGraph }) {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap items-center gap-2">
-        <Link href="/auth/signup" className="btn-primary">
+        <TrackLink href="/auth/signup" origen="inicio" accion="crear" objeto="cuenta" className="btn-primary">
           Crear cuenta
-        </Link>
-        <Link href="/auth/login" className="btn-secondary">
+        </TrackLink>
+        <TrackLink href="/auth/login" origen="inicio" accion="abrir" objeto="acceso" className="btn-secondary">
           Entrar
-        </Link>
-        <Link href="/?muro=1" className="px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink">
+        </TrackLink>
+        <TrackLink href="/?muro=1" origen="inicio" accion="abrir" objeto="muro" className="px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink">
           o mirá lo último →
-        </Link>
+        </TrackLink>
       </div>
     </LivingConstellation>
   );

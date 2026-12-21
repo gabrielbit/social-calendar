@@ -24,6 +24,7 @@ import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
 import { rememberedSection, safeReturnPath } from "@/lib/return-to";
 import { clearGuestPlan, planTimes, readGuestPlan, saveGuestPlan } from "./quick-plan";
 import { RepostMatches } from "./RepostMatches";
+import { track } from "@/lib/analytics";
 
 export type EventFormInitial = {
   id: string;
@@ -228,6 +229,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           locationLabel: online ? "" : locationLabel,
           link,
         });
+        track("publicar", "pedir", "acceso");
         window.location.assign("/auth/login?next=/events/new");
         return;
       }
@@ -303,6 +305,10 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           (initial?.occurrenceId && result.occurrences.find((o) => o.id === initial.occurrenceId)) ||
           result.occurrences.find((o) => !o.cancelled && Date.parse(o.endsAt) > Date.now()) ||
           result.occurrences[0];
+        track("publicar", initial ? "editar" : "crear", "evento", {
+          valor: leave ? "salir" : "abrir",
+          ocurrencia: preferred?.id,
+        });
         if (leave || !preferred) {
           leaveForm();
           return;

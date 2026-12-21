@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Download, Share2 } from "lucide-react";
 import { buildIcs, type CalendarEventPayload } from "@agenda/domain";
 import { appUrl } from "@/lib/dates";
+import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
 type ShareEvent = {
   occurrenceId: string;
@@ -20,6 +21,7 @@ type ShareBarProps = {
   events?: ShareEvent[];
   label?: string;
   primary?: boolean;
+  origen?: AnalyticsOrigin;
 };
 
 export function profileShareUrl(path: string) {
@@ -45,11 +47,13 @@ export async function shareProfileLink(title: string, path: string) {
   }
 }
 
-export function ShareBar({ title, path, events = [], label = "Compartir", primary = false }: ShareBarProps) {
+export function ShareBar({ title, path, events = [], label = "Compartir", primary = false, origen = "perfil" }: ShareBarProps) {
   const [copied, setCopied] = useState(false);
 
   async function share() {
     const result = await shareProfileLink(title, path);
+    if (result === "cancelled") return;
+    track(origen, "compartir", "perfil", { valor: result });
     if (result !== "copied") return;
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
@@ -57,6 +61,7 @@ export function ShareBar({ title, path, events = [], label = "Compartir", primar
 
   function downloadIcs() {
     if (events.length === 0) return;
+    track(origen, "descargar", "ics");
     const vevents = events.map((event) => {
       const payload: CalendarEventPayload = {
         title: event.title,
