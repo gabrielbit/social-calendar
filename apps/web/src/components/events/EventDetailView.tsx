@@ -123,7 +123,8 @@ export function EventDetailView({
   const plan=occurrence.social.events[0];
   const metaParts = [placeLine || null, priceLabel].filter(Boolean);
 
-  const images = [event.cover_image_url, ...(event.gallery_urls ?? [])].filter(
+  const cover = event.cover_image_url ?? event.venue?.avatar_url ?? null;
+  const images = [cover, ...(event.gallery_urls ?? [])].filter(
     (src): src is string => Boolean(src),
   ).map(src=>profileMediaUrl(src));
   const instagramUrl = isInstagramUrl(event.site_url) ? event.site_url : null;

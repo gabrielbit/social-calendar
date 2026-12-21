@@ -78,10 +78,12 @@ export type EventDetail = {
     contact_email?: string | null;
   };
   venue?: {
+    slug?: string | null;
     name: string;
     address: string | null;
     zone: string | null;
     city: string | null;
+    avatar_url?: string | null;
   } | null;
   tags?: Tag[];
 };
