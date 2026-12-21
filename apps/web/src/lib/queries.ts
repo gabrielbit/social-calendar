@@ -1,3 +1,4 @@
+import { missingVenueSchema } from "@/lib/schema-compat";
 import { createClient } from "@/lib/supabase/server";
 import { getSocialData } from "@/lib/social-queries";
 import type {
@@ -53,14 +54,8 @@ export async function getAgendaOccurrences(
   return (data ?? []) as AgendaOccurrence[];
 }
 
-export async function getOccurrenceDetail(
-  occurrenceId: string,
-): Promise<OccurrenceDetail | null> {
-  const supabase = await createClient();
-  const { data: occurrence } = await supabase
-    .from("event_occurrences")
-    .select(
-      `
+function occurrenceDetailSelect(venueFields: string) {
+  return `
       id, event_id, starts_at, ends_at, all_day, timezone, cancelled,
       event:events (
         id, slug, title, description_html, visibility, editorial_status,
@@ -72,17 +67,30 @@ export async function getOccurrenceDetail(
           id, slug, display_name, avatar_url,
           allow_contact, instagram_handle, whatsapp_phone, contact_email
         ),
-        venue:venues ( slug, name, address, zone, city, avatar_url ),
+        venue:venues ( ${venueFields} ),
         event_tags ( tag:tags ( id, slug, name ) )
       )
-    `,
-    )
-    .eq("id", occurrenceId)
-    .maybeSingle();
+    `;
+}
 
-  if (!occurrence?.event) return null;
+export async function getOccurrenceDetail(
+  occurrenceId: string,
+): Promise<OccurrenceDetail | null> {
+  const supabase = await createClient();
+  const read = (venueFields: string) =>
+    supabase
+      .from("event_occurrences")
+      .select(occurrenceDetailSelect(venueFields))
+      .eq("id", occurrenceId)
+      .maybeSingle();
+  let { data: occurrence, error } = await read("slug, name, address, zone, city, avatar_url");
+  if (error && missingVenueSchema(error)) {
+    ({ data: occurrence, error } = await read("name, address, zone, city"));
+  }
+  if (error) throw new Error(error.message);
 
-  const raw = occurrence as Record<string, unknown>;
+  const raw = occurrence as unknown as Record<string, unknown> | null;
+  if (!raw?.event) return null;
   const nestedEvent = Array.isArray(raw.event) ? raw.event[0] : raw.event;
   const eventRaw = nestedEvent as Record<string, unknown>;
   const eventTags = (eventRaw.event_tags as Array<{ tag: Tag }> | undefined) ?? [];
@@ -114,25 +122,56 @@ export async function getOccurrenceDetail(
 
 export async function getEventForEdit(eventId: string, userId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("events")
-    .select(
-      `
+  const read = (venueFields: string) =>
+    supabase
+      .from("events")
+      .select(
+        `
       id, title, description_html, visibility, starts_at, ends_at, all_day, rrule,
       site_url, tickets_url, is_free, price_label, linked_birthday, cover_image_url, gallery_urls,
       allow_contact, contact_instagram, contact_whatsapp, contact_email, author_id,
-      venue:venues ( id, kind, slug, name, address, city, zone, avatar_url, website_url, google_place_id ),
+      venue:venues ( ${venueFields} ),
       event_tags ( tag:tags ( slug ) )
     `,
-    )
-    .eq("id", eventId)
-    .eq("author_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
+      )
+      .eq("id", eventId)
+      .eq("author_id", userId)
+      .is("deleted_at", null)
+      .maybeSingle();
+  let { data, error } = await read(
+    "id, kind, slug, name, address, city, zone, avatar_url, website_url, google_place_id",
+  );
+  if (error && missingVenueSchema(error)) {
+    ({ data, error } = await read("id, name, address, city, zone"));
+  }
+  if (error) throw new Error(error.message);
 
   if (!data) return null;
+  const eventRow = data as unknown as {
+    event_tags: Array<{ tag: { slug: string } | null }> | null;
+    venue: unknown;
+    cover_image_url: string | null;
+    gallery_urls: string[] | null;
+    id: string;
+    title: string;
+    description_html: string | null;
+    visibility: string;
+    starts_at: string;
+    ends_at: string;
+    all_day: boolean;
+    rrule: string | null;
+    site_url: string | null;
+    tickets_url: string | null;
+    is_free: boolean;
+    price_label: string | null;
+    linked_birthday: boolean;
+    allow_contact: boolean | null;
+    contact_instagram: string | null;
+    contact_whatsapp: string | null;
+    contact_email: string | null;
+  };
 
-  const tags = ((data.event_tags as unknown as Array<{ tag: { slug: string } | null }> | null) ?? [])
+  const tags = (eventRow.event_tags ?? [])
     .map((row) => row.tag?.slug)
     .filter(Boolean)
     .join(", ");
@@ -149,23 +188,23 @@ export async function getEventForEdit(eventId: string, userId: string) {
     website_url: string | null;
     google_place_id: string | null;
   };
-  const venueRaw = data.venue as EditVenueRow | EditVenueRow[] | null;
+  const venueRaw = eventRow.venue as EditVenueRow | EditVenueRow[] | null;
   const venue = Array.isArray(venueRaw) ? venueRaw[0] : venueRaw;
 
   const images = [
-    data.cover_image_url as string | null,
-    ...((data.gallery_urls as string[] | null) ?? []),
+    eventRow.cover_image_url,
+    ...(eventRow.gallery_urls ?? []),
   ].filter((url): url is string => Boolean(url));
 
   return {
-    id: data.id as string,
-    title: data.title as string,
-    description: (data.description_html as string | null) ?? "",
-    visibility: data.visibility as string,
-    startsAt: data.starts_at as string,
-    endsAt: data.ends_at as string,
-    allDay: Boolean(data.all_day),
-    rrule: (data.rrule as string | null) ?? "",
+    id: eventRow.id,
+    title: eventRow.title,
+    description: eventRow.description_html ?? "",
+    visibility: eventRow.visibility,
+    startsAt: eventRow.starts_at,
+    endsAt: eventRow.ends_at,
+    allDay: Boolean(eventRow.all_day),
+    rrule: eventRow.rrule ?? "",
     locationLabel: [venue?.name, venue?.address].filter(Boolean).join(", "),
     venue: venue
       ? {
@@ -181,17 +220,17 @@ export async function getEventForEdit(eventId: string, userId: string) {
           googlePlaceId: venue.google_place_id,
         }
       : null,
-    siteUrl: (data.site_url as string | null) ?? "",
-    ticketsUrl: (data.tickets_url as string | null) ?? "",
-    isFree: Boolean(data.is_free),
-    priceLabel: (data.price_label as string | null) ?? "",
-    linkedBirthday: Boolean(data.linked_birthday),
+    siteUrl: eventRow.site_url ?? "",
+    ticketsUrl: eventRow.tickets_url ?? "",
+    isFree: Boolean(eventRow.is_free),
+    priceLabel: eventRow.price_label ?? "",
+    linkedBirthday: Boolean(eventRow.linked_birthday),
     tags,
     images,
-    allowContact: data.allow_contact !== false,
-    instagram: (data.contact_instagram as string | null) ?? "",
-    whatsapp: (data.contact_whatsapp as string | null) ?? "",
-    email: (data.contact_email as string | null) ?? "",
+    allowContact: eventRow.allow_contact !== false,
+    instagram: eventRow.contact_instagram ?? "",
+    whatsapp: eventRow.contact_whatsapp ?? "",
+    email: eventRow.contact_email ?? "",
   };
 }
 
@@ -227,32 +266,35 @@ export async function exploreOccurrences(opts: {
     opts.to ?? new Date(Date.now() + 90 * 86400000).toISOString();
   const limit = opts.limit ?? 40;
 
-  const query = supabase
-    .from("event_occurrences")
-    .select(
-      `
+  const read = (venueFields: string) =>
+    supabase
+      .from("event_occurrences")
+      .select(
+        `
       id, starts_at, ends_at, all_day, timezone,
       event:events!inner (
         title, cover_image_url, editorial_status, visibility, deleted_at,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone, avatar_url ),
+        venue:venues ( ${venueFields} ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
-    )
-    .eq("cancelled", false)
-    .gte("starts_at", from)
-    .lte("starts_at", to)
-    .eq("event.editorial_status", "published")
-    .in("event.visibility", ["shared", "public"])
-    .is("event.deleted_at", null)
-    .order("starts_at", { ascending: true })
-    .limit(limit);
+      )
+      .eq("cancelled", false)
+      .gte("starts_at", from)
+      .lte("starts_at", to)
+      .eq("event.editorial_status", "published")
+      .in("event.visibility", ["shared", "public"])
+      .is("event.deleted_at", null)
+      .order("starts_at", { ascending: true })
+      .limit(limit);
 
-  const { data } = await query;
+  let { data, error } = await read("zone, avatar_url");
+  if (error && missingVenueSchema(error)) ({ data, error } = await read("zone"));
+  if (error) throw new Error(error.message);
 
-  let results: ExploreResult[] = (data ?? []).map((row) => {
-    const r = row as Record<string, unknown>;
+  let results: ExploreResult[] = ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+    const r = row;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
     const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
@@ -304,30 +346,34 @@ export async function getFollowingOccurrences(
   const followingIds = (follows ?? []).map((f) => f.following_id);
   if (followingIds.length === 0) return [];
 
-  const { data } = await supabase
-    .from("event_occurrences")
-    .select(
-      `
+  const readFollowing = (venueFields: string) =>
+    supabase
+      .from("event_occurrences")
+      .select(
+        `
       id, starts_at, ends_at, all_day, timezone,
       event:events!inner (
         title, cover_image_url, author_id,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone, avatar_url ),
+        venue:venues ( ${venueFields} ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
-    )
-    .eq("cancelled", false)
-    .gte("starts_at", from)
-    .lte("starts_at", to)
-    .in("event.author_id", followingIds)
-    .eq("event.editorial_status", "published")
-    .in("event.visibility", ["shared", "public"])
-    .is("event.deleted_at", null)
-    .order("starts_at", { ascending: true });
+      )
+      .eq("cancelled", false)
+      .gte("starts_at", from)
+      .lte("starts_at", to)
+      .in("event.author_id", followingIds)
+      .eq("event.editorial_status", "published")
+      .in("event.visibility", ["shared", "public"])
+      .is("event.deleted_at", null)
+      .order("starts_at", { ascending: true });
+  let { data, error } = await readFollowing("zone, avatar_url");
+  if (error && missingVenueSchema(error)) ({ data, error } = await readFollowing("zone"));
+  if (error) throw new Error(error.message);
 
-  return (data ?? []).map((row) => {
-    const r = row as Record<string, unknown>;
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+    const r = row;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
     const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
@@ -364,27 +410,31 @@ export async function getGoingOccurrences(
   const ids = (rsvps ?? []).map((r) => r.occurrence_id);
   if (ids.length === 0) return [];
 
-  const { data } = await supabase
-    .from("event_occurrences")
-    .select(
-      `
+  const readGoing = (venueFields: string) =>
+    supabase
+      .from("event_occurrences")
+      .select(
+        `
       id, starts_at, ends_at, all_day, timezone,
       event:events!inner (
         title, cover_image_url,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone, avatar_url ),
+        venue:venues ( ${venueFields} ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
-    )
-    .in("id", ids)
-    .eq("cancelled", false)
-    .gte("starts_at", from)
-    .lte("starts_at", to)
-    .order("starts_at", { ascending: true });
+      )
+      .in("id", ids)
+      .eq("cancelled", false)
+      .gte("starts_at", from)
+      .lte("starts_at", to)
+      .order("starts_at", { ascending: true });
+  let { data, error } = await readGoing("zone, avatar_url");
+  if (error && missingVenueSchema(error)) ({ data, error } = await readGoing("zone"));
+  if (error) throw new Error(error.message);
 
-  return (data ?? []).map((row) => {
-    const r = row as Record<string, unknown>;
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+    const r = row;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
     const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
@@ -478,16 +528,29 @@ export async function getIsFollowing(
   return Boolean(data);
 }
 
-const HOME_OCCURRENCE_SELECT = `
+function homeOccurrenceSelect(venueFields: string) {
+  return `
   id, starts_at, ends_at, all_day, timezone,
   event:events!inner (
     title, cover_image_url, is_free, price_label, site_url, visibility, author_id,
     editorial_status, deleted_at,
     author:profiles!events_author_id_fkey ( slug, display_name ),
-    venue:venues ( name, zone, avatar_url ),
+    venue:venues ( ${venueFields} ),
     event_tags ( tag:tags ( slug ) )
   )
 `;
+}
+
+const HOME_OCCURRENCE_SELECT = homeOccurrenceSelect("name, zone, avatar_url");
+const HOME_OCCURRENCE_SELECT_LEGACY = homeOccurrenceSelect("name, zone");
+
+async function readHomeOccurrences(
+  run: (select: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>,
+) {
+  const first = await run(HOME_OCCURRENCE_SELECT);
+  if (first.error && missingVenueSchema(first.error)) return run(HOME_OCCURRENCE_SELECT_LEGACY);
+  return first;
+}
 
 function first<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
@@ -556,16 +619,18 @@ export async function getCalendarExtras(
   const to = new Date();
   to.setMonth(to.getMonth() + 6);
   const [personalRes, birthdays] = await Promise.all([
-    supabase
-      .from("event_occurrences")
-      .select(HOME_OCCURRENCE_SELECT)
-      .eq("cancelled", false)
-      .gte("starts_at", from.toISOString())
-      .lte("starts_at", to.toISOString())
-      .eq("event.author_id", userId)
-      .eq("event.visibility", "private")
-      .is("event.deleted_at", null)
-      .order("starts_at", { ascending: true }),
+    readHomeOccurrences((select) =>
+      supabase
+        .from("event_occurrences")
+        .select(select)
+        .eq("cancelled", false)
+        .gte("starts_at", from.toISOString())
+        .lte("starts_at", to.toISOString())
+        .eq("event.author_id", userId)
+        .eq("event.visibility", "private")
+        .is("event.deleted_at", null)
+        .order("starts_at", { ascending: true }),
+    ),
     getNetworkBirthdays(),
   ]);
   return { personal: mapPersonalRows(personalRes.data), birthdays };
@@ -601,39 +666,45 @@ export async function getHomeCalendar(userId: string): Promise<HomeCalendarData>
   const goingIds = new Set((rsvpsRes.data ?? []).map((row) => row.occurrence_id as string));
   const authorIds = [...new Set([...followingIds, userId])];
 
-  const culturalQuery = supabase
-    .from("event_occurrences")
-    .select(HOME_OCCURRENCE_SELECT)
-    .eq("cancelled", false)
-    .gte("starts_at", fromIso)
-    .lte("starts_at", toIso)
-    .in("event.author_id", authorIds)
-    .eq("event.editorial_status", "published")
-    .in("event.visibility", ["shared", "public"])
-    .is("event.deleted_at", null)
-    .order("starts_at", { ascending: true });
+  const culturalQuery = readHomeOccurrences((select) =>
+    supabase
+      .from("event_occurrences")
+      .select(select)
+      .eq("cancelled", false)
+      .gte("starts_at", fromIso)
+      .lte("starts_at", toIso)
+      .in("event.author_id", authorIds)
+      .eq("event.editorial_status", "published")
+      .in("event.visibility", ["shared", "public"])
+      .is("event.deleted_at", null)
+      .order("starts_at", { ascending: true }),
+  );
 
-  const personalQuery = supabase
-    .from("event_occurrences")
-    .select(HOME_OCCURRENCE_SELECT)
-    .eq("cancelled", false)
-    .gte("starts_at", fromIso)
-    .lte("starts_at", toIso)
-    .eq("event.author_id", userId)
-    .eq("event.visibility", "private")
-    .is("event.deleted_at", null)
-    .order("starts_at", { ascending: true });
+  const personalQuery = readHomeOccurrences((select) =>
+    supabase
+      .from("event_occurrences")
+      .select(select)
+      .eq("cancelled", false)
+      .gte("starts_at", fromIso)
+      .lte("starts_at", toIso)
+      .eq("event.author_id", userId)
+      .eq("event.visibility", "private")
+      .is("event.deleted_at", null)
+      .order("starts_at", { ascending: true }),
+  );
 
   const goingQuery =
     goingIds.size > 0
-      ? supabase
-          .from("event_occurrences")
-          .select(HOME_OCCURRENCE_SELECT)
-          .in("id", [...goingIds])
-          .eq("cancelled", false)
-          .gte("starts_at", fromIso)
-          .lte("starts_at", toIso)
-          .order("starts_at", { ascending: true })
+      ? readHomeOccurrences((select) =>
+          supabase
+            .from("event_occurrences")
+            .select(select)
+            .in("id", [...goingIds])
+            .eq("cancelled", false)
+            .gte("starts_at", fromIso)
+            .lte("starts_at", toIso)
+            .order("starts_at", { ascending: true }),
+        )
       : Promise.resolve({ data: [] });
 
   const [culturalRes, personalRes, goingRes] = await Promise.all([

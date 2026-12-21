@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { UUID } from "@/lib/auth-return";
+import { missingVenueSchema } from "@/lib/schema-compat";
 import { anonymousReader } from "@/lib/profile-queries";
 import { appOgImage, eventOgImage, profileOgImage } from "@/lib/og-card";
 import {
@@ -32,25 +33,28 @@ export const readShareProfile = cache(async (slug: string): Promise<ProfileShare
 export const readShareOccurrence = cache(async (occurrenceId: string): Promise<EventShareSource | null> => {
   if (!UUID.test(occurrenceId)) return null;
   const db = anonymousReader();
-  const { data, error } = await db
-    .from("event_occurrences")
-    .select(
-      `
+  const read = (venueFields: string) =>
+    db
+      .from("event_occurrences")
+      .select(
+        `
       id, starts_at, ends_at, all_day, timezone, cancelled,
       event:events (
         title, description_html, location_mode, is_free, price_label,
         cover_image_url, gallery_urls,
         author:profiles!events_author_id_fkey ( display_name, avatar_url ),
-        venue:venues ( name, address, zone, city, avatar_url )
+        venue:venues ( ${venueFields} )
       )
     `,
-    )
-    .eq("id", occurrenceId)
-    .maybeSingle();
+      )
+      .eq("id", occurrenceId)
+      .maybeSingle();
+  let { data, error } = await read("name, address, zone, city, avatar_url");
+  if (error && missingVenueSchema(error)) ({ data, error } = await read("name, address, zone, city"));
   if (error) throw error;
-  if (!data?.event) return null;
+  const raw = data as unknown as Record<string, unknown> | null;
+  if (!raw?.event) return null;
 
-  const raw = data as Record<string, unknown>;
   const nestedEvent = Array.isArray(raw.event) ? raw.event[0] : raw.event;
   if (!nestedEvent || typeof nestedEvent !== "object") return null;
   const eventRaw = nestedEvent as Record<string, unknown>;

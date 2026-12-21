@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { missingVenueSchema } from "@/lib/schema-compat";
 import { createClient } from "@/lib/supabase/server";
 import type {Audience, PersonalState, PlanChange, SocialData, SocialDate} from "./social";
 
@@ -20,9 +21,13 @@ const currentAudience=cache(async ():Promise<Audience>=>{
     db.from("calendar_connections").select("status").eq("user_id",user.id).eq("status","active"),
   ]);
   if(profile.error) throw new Error(profile.error.message);
+  // The venues migration may land after the web deploy. A missing table must not take down the signed-in home.
+  const followedVenues=venueFollows.error && missingVenueSchema(venueFollows.error)
+    ? []
+    : requireData(venueFollows).map(row=>row.venue_id);
   return {id:user.id,name:profile.data?.display_name??"",private:profile.data?.is_private??true,
     groups:requireData(groups),follows:requireData(follows).map(row=>row.following_id),
-    venueFollows:requireData(venueFollows).map(row=>row.venue_id),
+    venueFollows:followedVenues,
     connected:Boolean(connections.data?.length)};
 });
 
