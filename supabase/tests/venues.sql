@@ -19,8 +19,8 @@ begin
     (other_id, other_id::text, 'Otro', false);
   insert into public.agendas (id, owner_id, slug, title)
     values (agenda, owner_id, 'principal', 'Agenda principal');
-  insert into public.venues (id, name, kind, slug, address, created_by, owner_id)
-    values (place, 'Bebop Club', 'place', 'bebop-club', 'Moreno 364', owner_id, owner_id),
+  insert into public.venues (id, name, kind, slug, address, avatar_url, created_by, owner_id)
+    values (place, 'Bebop Club', 'place', 'bebop-club', 'Moreno 364', 'https://example.supabase.co/storage/v1/object/public/media/bebop.jpg', owner_id, owner_id),
            (address, 'Casa', 'address', null, 'Mi calle 123', owner_id, owner_id);
   insert into public.events (id, author_id, agenda_id, slug, title, visibility, editorial_status, starts_at, ends_at, venue_id)
     values (public_event, owner_id, agenda, 'show-publico', 'Show público', 'public', 'published', now() + interval '1 day', now() + interval '1 day 2 hours', place),
@@ -36,6 +36,12 @@ begin
   -- Las ocurrencias del lugar respetan la audiencia de cada evento.
   assert (select array_agg(event_id order by starts_at) = array[public_event]
     from public.venue_occurrences(place, now(), now() + interval '7 days'));
+  -- social_dates expone el lugar y usa su foto cuando el evento no tiene flyer.
+  assert (select cover_image_url = 'https://example.supabase.co/storage/v1/object/public/media/bebop.jpg'
+      and venue_slug = 'bebop-club' and venue_id = place
+    from public.social_dates where event_id = public_event);
+  assert (select count(*) = 0
+    from public.social_dates where event_id = private_event);
   assert (select count(*) = 0
     from public.venue_occurrences(address, now(), now() + interval '7 days'));
   reset role;
