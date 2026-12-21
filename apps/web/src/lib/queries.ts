@@ -121,7 +121,7 @@ export async function getEventForEdit(eventId: string, userId: string) {
       id, title, description_html, visibility, starts_at, ends_at, all_day, rrule,
       site_url, tickets_url, is_free, price_label, linked_birthday, cover_image_url, gallery_urls,
       allow_contact, contact_instagram, contact_whatsapp, contact_email, author_id,
-      venue:venues ( name, address ),
+      venue:venues ( id, kind, slug, name, address, city, zone, avatar_url, website_url, google_place_id ),
       event_tags ( tag:tags ( slug ) )
     `,
     )
@@ -137,7 +137,19 @@ export async function getEventForEdit(eventId: string, userId: string) {
     .filter(Boolean)
     .join(", ");
 
-  const venueRaw = data.venue as { name: string | null; address: string | null } | { name: string | null; address: string | null }[] | null;
+  type EditVenueRow = {
+    id: string;
+    kind: string | null;
+    slug: string | null;
+    name: string;
+    address: string | null;
+    city: string | null;
+    zone: string | null;
+    avatar_url: string | null;
+    website_url: string | null;
+    google_place_id: string | null;
+  };
+  const venueRaw = data.venue as EditVenueRow | EditVenueRow[] | null;
   const venue = Array.isArray(venueRaw) ? venueRaw[0] : venueRaw;
 
   const images = [
@@ -155,6 +167,20 @@ export async function getEventForEdit(eventId: string, userId: string) {
     allDay: Boolean(data.all_day),
     rrule: (data.rrule as string | null) ?? "",
     locationLabel: [venue?.name, venue?.address].filter(Boolean).join(", "),
+    venue: venue
+      ? {
+          id: venue.id,
+          kind: venue.kind ?? "address",
+          slug: venue.slug,
+          name: venue.name,
+          address: venue.address,
+          city: venue.city,
+          zone: venue.zone,
+          avatarUrl: venue.avatar_url,
+          websiteUrl: venue.website_url,
+          googlePlaceId: venue.google_place_id,
+        }
+      : null,
     siteUrl: (data.site_url as string | null) ?? "",
     ticketsUrl: (data.tickets_url as string | null) ?? "",
     isFree: Boolean(data.is_free),
