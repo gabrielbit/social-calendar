@@ -11,16 +11,18 @@ function requireData<T>(result:{data:T|null;error:{message:string}|null}):T {
 const currentAudience=cache(async ():Promise<Audience>=>{
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
-  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],connected:false};
-  const [profile,groups,follows,connections]=await Promise.all([
+  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],venueFollows:[],connected:false};
+  const [profile,groups,follows,venueFollows,connections]=await Promise.all([
     db.from("profiles_public").select("display_name,is_private").eq("id",user.id).maybeSingle(),
     db.from("plan_groups").select("id,name,owner_id").order("name"),
     db.from("follows").select("following_id").eq("follower_id",user.id),
+    db.from("venue_follows").select("venue_id").eq("follower_id",user.id),
     db.from("calendar_connections").select("status").eq("user_id",user.id).eq("status","active"),
   ]);
   if(profile.error) throw new Error(profile.error.message);
   return {id:user.id,name:profile.data?.display_name??"",private:profile.data?.is_private??true,
     groups:requireData(groups),follows:requireData(follows).map(row=>row.following_id),
+    venueFollows:requireData(venueFollows).map(row=>row.venue_id),
     connected:Boolean(connections.data?.length)};
 });
 
@@ -28,6 +30,7 @@ export async function getSocialData(opts:{profileId?:string; occurrenceId?:strin
   const db=await createClient();
   const audience=await currentAudience();
   const following=new Set(audience.follows);
+  const followedVenues=new Set(audience.venueFollows);
   const events:SocialDate[]=[];
   if(opts.results?.length===0)return {audience,events};
   const now=new Date();
@@ -51,10 +54,12 @@ export async function getSocialData(opts:{profileId?:string; occurrenceId?:strin
       for(const state of contexts) personal.set(state.occurrence_id,state);
     }
     for(const row of rows){
-      const follows=following.has(row.author_id)||row.reposts.some(p=>following.has(p.id));
+      const followsAuthor=following.has(row.author_id)||row.reposts.some(p=>following.has(p.id));
+      const venueFollowing=Boolean(row.venue_id && followedVenues.has(row.venue_id));
+      const follows=followsAuthor||venueFollowing;
       const mine=row.author_id===audience.id||row.reposts.some(p=>p.id===audience.id);
       events.push({...row,tag_slugs:[],saved:false,going:false,overlap:false,contributions:[],
-        ...personal.get(row.occurrence_id),following:follows,suggested:!mine&&!follows,own:mine});
+        ...personal.get(row.occurrence_id),following:follows,venueFollowing,suggested:!mine&&!follows,own:mine});
     }
     if(rows.length<pageSize) break;
   }

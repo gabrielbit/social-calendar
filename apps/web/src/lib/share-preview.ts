@@ -54,6 +54,7 @@ export type EventShareSource = {
       address?: string | null;
       zone: string | null;
       city: string | null;
+      avatar_url?: string | null;
     } | null;
   };
 };
@@ -120,6 +121,7 @@ export function eventShareImageUrl(occurrence: EventShareSource): string | null 
   return (
     occurrence.event.cover_image_url ||
     occurrence.event.gallery_urls?.find(Boolean) ||
+    occurrence.event.venue?.avatar_url ||
     occurrence.event.author?.avatar_url ||
     null
   );

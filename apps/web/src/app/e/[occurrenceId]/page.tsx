@@ -68,7 +68,7 @@ function buildJsonLd(occurrence: NonNullable<Awaited<ReturnType<typeof getOccurr
         : "https://schema.org/OfflineEventAttendanceMode",
     eventStatus: "https://schema.org/EventScheduled",
     description: event.description_html?.replace(/<[^>]+>/g, " "),
-    image: absoluteMediaUrl(event.cover_image_url),
+    image: absoluteMediaUrl(event.cover_image_url ?? event.venue?.avatar_url ?? null),
     url: appUrl(`/e/${occurrence.id}`),
     ...(locationParts.length > 0
       ? {

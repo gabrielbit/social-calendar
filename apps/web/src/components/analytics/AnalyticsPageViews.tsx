@@ -30,7 +30,9 @@ export function AnalyticsPageViews() {
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({
           event: "page_view",
-          page_path: pathname.startsWith("/invitacion/") ? "/invitacion" : pathname.replace(/\/e\/[^/]+/, "/e").replace(/\/a\/[^/]+/, "/a"),
+          page_path: pathname.startsWith("/invitacion/")
+            ? "/invitacion"
+            : pathname.replace(/\/e\/[^/]+/, "/e").replace(/\/a\/[^/]+/, "/a").replace(/\/l\/[^/]+/, "/l"),
         });
       })
       .catch(() => {

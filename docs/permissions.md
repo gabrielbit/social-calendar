@@ -22,6 +22,14 @@ El autor administra sus fichas. Para otros lectores se exige una publicación ac
 - La foto de perfil se sube a `media`, igual que las imágenes de un evento. Si la cuenta entra con Google y todavía no tiene foto, se intenta copiar la del perfil de Google. Una foto ya guardada no se reemplaza sola.
 - `media` es un bucket privado. Las URL históricas `/storage/v1/object/public/media/…` se conservan como identificadores. Para mostrar una imagen, usar `profileMediaUrl(url)` y `unoptimized` en `next/image`: `/media/…` descarga con la sesión actual y responde sin caché compartida. La lectura requiere ser propietario o que el archivo esté asociado a una ficha o imagen de perfil visible del mismo autor. Las imágenes externas, las copias descargadas y las cachés anteriores no se pueden revocar desde la aplicación.
 
+## Lugares y direcciones
+
+- `venues.kind = 'place'` es un lugar público con perfil: tiene `slug`, foto y portada opcionales, biografía y URL. Cualquier visitante puede leerlo, buscarlo y ver sus fechas (`venue_occurrences` vuelve a comprobar la audiencia de cada evento: un evento privado de otro autor no aparece por estar en el lugar). Solo su dueño (`owner_id`, o quien lo cargó) puede editarlo por `PATCH /venues/:venueRef`. La foto es opcional: si el lugar no tiene, el evento sin foto usa la del lugar.
+- `venues.kind = 'address'` es una dirección suelta y privada, como las sedes históricas: sin slug ni perfil, visible solo para quien la creó (o el dueño si se reclama) y a través de sus propios eventos. Solo puede asignarse a eventos del dueño o del perfil en cuyo nombre publica; un lugar público puede asignarse a cualquier evento.
+- Al dar de alta un lugar con `googlePlaceId`, si ese lugar de Google ya existe en la app se devuelve el existente en vez de duplicarlo. El slug público es único entre lugares.
+- Seguir un lugar (`venue_follows`) es solo para lugares públicos y solo el propio usuario puede crear o borrar su fila. El dueño ve quién sigue su lugar; no hace falta seguir el propio. Los eventos publicados en un lugar seguido se clasifican como `following` (no `suggested`) en Lo último y el calendario, y tienen su propia capa «Lugares que sigo».
+- `GET /venues/search` mezcla lugares públicos con las direcciones propias de quien busca. `GET /venues/:venueRef` y sus ocurrencias son públicos para lugares, con el estado de seguimiento según la sesión.
+
 ## Información personal y operativa
 
 - Guardados, «Voy», avisos, visitas, preferencias y zona personal son privados. No hay listas de asistentes ni contadores públicos. Solo miembros aceptados pueden leer los aportes de una agenda grupal. Al sumar o quitar un plan repetitivo, se elige esta fecha o toda la serie. La serie cubre las fechas vigentes y las que se generen después; quitar una sola fecha no corta esa continuidad.

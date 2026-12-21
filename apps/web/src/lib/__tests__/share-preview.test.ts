@@ -68,10 +68,23 @@ test("el preview del perfil usa la bio pública y oculta datos de un perfil priv
   assert.equal(closed.description, "Perfil privado. Solicitá seguirlo para ver sus planes.");
 });
 
-test("la imagen del evento prioriza el flyer y cae al avatar", () => {
+test("la imagen del evento prioriza el flyer, luego la foto del lugar y cae al avatar", () => {
   assert.equal(
     eventShareImageUrl(occurrence),
     occurrence.event.cover_image_url,
+  );
+  const venueAvatar = "https://example.supabase.co/storage/v1/object/public/media/user/venues/club.jpg";
+  assert.equal(
+    eventShareImageUrl({
+      ...occurrence,
+      event: {
+        ...occurrence.event,
+        cover_image_url: null,
+        gallery_urls: [],
+        venue: { ...occurrence.event.venue, avatar_url: venueAvatar },
+      },
+    }),
+    venueAvatar,
   );
   assert.equal(
     eventShareImageUrl({

@@ -35,6 +35,7 @@ test("la ruta se clasifica por superficie", () => {
   assert.equal(origenDesdeUbicacion("/e/abc", "", false), "ficha");
   assert.equal(origenDesdeUbicacion("/a/ana/e/abc", "", false), "ficha");
   assert.equal(origenDesdeUbicacion("/a/ana", "", false), "perfil");
+  assert.equal(origenDesdeUbicacion("/l/teatro", "", false), "lugar");
   assert.equal(origenDesdeUbicacion("/explorar", "q=tango", false), "explorar");
   assert.equal(origenDesdeUbicacion("/events/new", "", true), "publicar");
   assert.equal(origenDesdeUbicacion("/auth/login", "", false), "acceso");
@@ -43,6 +44,7 @@ test("la ruta se clasifica por superficie", () => {
 test("las capas usan nombres legibles y no envían datos personales", () => {
   assert.equal(capaAnalytics("mine"), "miAgenda");
   assert.equal(capaAnalytics("going"), "voy");
+  assert.equal(capaAnalytics("venues"), "lugares");
   assert.equal(capaAnalytics("grupo-secreto"), "grupo");
   assert.deepEqual(
     limpiarParams({

@@ -34,6 +34,7 @@ En GTM, un disparador de evento personalizado puede escuchar `muro-guardar-plan`
 | `calendario-ver-pagina` | Calendario |
 | `ficha-ver-pagina` | Detalle de un plan |
 | `perfil-ver-pagina` | Perfil |
+| `lugar-ver-pagina` | Perfil de un lugar |
 | `explorar-ver-pagina` | Búsqueda |
 | `publicar-ver-pagina` | Publicar o editar |
 | `acceso-ver-pagina` | Entrar o crear cuenta |
@@ -74,6 +75,7 @@ La primera carga la registra GTM. Las navegaciones siguientes también envían `
 | `calendario-filtro-rango` | Filtro de fechas |
 | `calendario-filtro-miAgenda` | Solo mi agenda |
 | `calendario-filtro-voy` | Solo Voy |
+| `calendario-filtro-lugares` | Lugares que sigo |
 | `calendario-filtro-agendas` | Combinar agendas |
 | `calendario-filtro-fecha` | Un día |
 | `calendario-filtro-zona` | Zona |
@@ -110,6 +112,10 @@ En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abr
 | `{origen}-seguir-perfil` | Seguir o solicitar |
 | `{origen}-dejar-perfil` | Dejar de seguir o cancelar solicitud |
 | `perfil-compartir-perfil` | Compartir perfil |
+| `{origen}-abrir-lugar` | Abrir el perfil de un lugar |
+| `lugar-seguir-lugar` | Seguir un lugar |
+| `lugar-dejar-lugar` | Dejar de seguir un lugar |
+| `lugar-abrir-plan` | Abrir un plan desde el lugar |
 | `explorar-buscar-planes` | Buscar |
 | `explorar-filtro-tema` | Tema |
 | `explorar-filtro-zona` | Zona |

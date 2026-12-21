@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { addDays, addMonths, eachDayOfInterval, isSameMonth } from "date-fns";
 import {
+  Building2,
   Cake,
   CheckCircle2,
   ChevronLeft,
@@ -113,6 +114,7 @@ export function HomeCalendar({
   const layerOptions = [
     { key: "mine", label: "Mi agenda", icon: Heart },
     { key: "following", label: "Siguiendo", icon: Rss },
+    { key: "venues", label: "Lugares que sigo", icon: Building2 },
     { key: "going", label: "Voy", icon: CheckCircle2 },
     { key: "suggested", label: "Sugeridos", icon: Sparkles },
     ...groups.map((group) => ({ key: group.id, label: group.name, icon: Users })),

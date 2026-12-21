@@ -8,13 +8,14 @@ import { formatDuration, formatEventClock } from "@/lib/dates";
 import { VERTICAL_RATIO, useFlyerRatio } from "@/lib/flyer-ratio";
 import type { HomeCalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { track } from "@/lib/analytics";
+import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
 type EventTileProps = {
   event: HomeCalendarEvent;
   compact?: boolean;
   month?: boolean;
   onOpen?: (occurrenceId: string) => void;
+  origen?: AnalyticsOrigin;
 };
 
 function tileTexture(title: string): string {
@@ -29,7 +30,7 @@ function tileTexture(title: string): string {
   return `repeating-linear-gradient(${angle}deg, ${start} 0 ${band}px, #0C0A16 ${band}px ${Math.round(band * 2.4)}px)`;
 }
 
-export function EventTile({ event, compact = false, month = false, onOpen }: EventTileProps) {
+export function EventTile({ event, compact = false, month = false, onOpen, origen = "calendario" }: EventTileProps) {
   const href = `/e/${event.occurrence_id}`;
   const start = formatEventClock(event.starts_at, event.timezone, event.all_day);
   const end = event.all_day ? null : formatEventClock(event.ends_at, event.timezone, false);
@@ -41,11 +42,11 @@ export function EventTile({ event, compact = false, month = false, onOpen }: Eve
   const portraitCover = coverRatio !== null && coverRatio > VERTICAL_RATIO;
 
   function handleClick(eventClick: MouseEvent<HTMLAnchorElement>) {
-    if (!onOpen) return;
     if (eventClick.metaKey || eventClick.ctrlKey || eventClick.shiftKey || eventClick.altKey) return;
     if (eventClick.button !== 0) return;
+    track(origen, "abrir", "plan", { ocurrencia: event.occurrence_id });
+    if (!onOpen) return;
     eventClick.preventDefault();
-    track("calendario", "abrir", "plan", { ocurrencia: event.occurrence_id });
     onOpen(event.occurrence_id);
   }
 

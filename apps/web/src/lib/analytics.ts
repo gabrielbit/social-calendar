@@ -6,6 +6,7 @@ export const ORIGENES = [
   "calendario",
   "ficha",
   "perfil",
+  "lugar",
   "explorar",
   "nav",
   "cuenta",
@@ -39,6 +40,7 @@ const BLOCKED_KEYS = new Set([
 const CAPAS: Record<string, string> = {
   mine: "miAgenda",
   following: "siguiendo",
+  venues: "lugares",
   suggested: "sugeridos",
   going: "voy",
   personal: "personal",
@@ -88,6 +90,7 @@ export function origenDesdeUbicacion(
   if (pathname.startsWith("/mi-agenda")) return "calendario";
   if (pathname.startsWith("/e/") || /\/e\/[^/]+/.test(pathname)) return "ficha";
   if (pathname.startsWith("/a/")) return "perfil";
+  if (pathname.startsWith("/l/")) return "lugar";
   if (pathname.startsWith("/explorar")) return "explorar";
   if (pathname.startsWith("/events/")) return "publicar";
   if (pathname.startsWith("/auth/")) return "acceso";

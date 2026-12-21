@@ -41,7 +41,7 @@ export const readShareOccurrence = cache(async (occurrenceId: string): Promise<E
         title, description_html, location_mode, is_free, price_label,
         cover_image_url, gallery_urls,
         author:profiles!events_author_id_fkey ( display_name, avatar_url ),
-        venue:venues ( name, address, zone, city )
+        venue:venues ( name, address, zone, city, avatar_url )
       )
     `,
     )
