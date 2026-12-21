@@ -31,6 +31,11 @@ export type ContactType = z.infer<typeof ContactTypeSchema>;
 export const LocationModeSchema = z.enum(["physical", "online", "hybrid"]);
 export type LocationMode = z.infer<typeof LocationModeSchema>;
 
+// place: lugar público con perfil (slug, foto, URL, seguidores).
+// address: dirección privada de quien la creó, como las sedes históricas.
+export const VenueKindSchema = z.enum(["place", "address"]);
+export type VenueKind = z.infer<typeof VenueKindSchema>;
+
 export const DEFAULT_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 export const SlugSchema = z
@@ -97,6 +102,27 @@ export const CreateEventSchema = z.object({
   linkedBirthday: z.boolean().default(false),
 });
 export type CreateEventInput = z.infer<typeof CreateEventSchema>;
+
+// La foto del lugar es opcional: sin foto se muestra la inicial y el lugar
+// puede sumarla después editando su perfil.
+export const CreateVenueSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  kind: VenueKindSchema.default("place"),
+  slug: SlugSchema.optional(),
+  address: z.string().trim().max(300).nullable().optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  zone: z.string().trim().max(120).nullable().optional(),
+  country: z.string().trim().max(80).nullable().optional(),
+  avatarUrl: z.string().url().nullable().optional(),
+  coverUrl: z.string().url().nullable().optional(),
+  bio: z.string().max(2000).nullable().optional(),
+  websiteUrl: z.string().url().nullable().optional(),
+  googlePlaceId: z.string().trim().min(1).max(200).nullable().optional(),
+});
+export type CreateVenueInput = z.infer<typeof CreateVenueSchema>;
+
+export const UpdateVenueSchema = CreateVenueSchema.partial();
+export type UpdateVenueInput = z.infer<typeof UpdateVenueSchema>;
 
 export const SearchQuerySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),

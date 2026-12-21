@@ -53,7 +53,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now}:BoardPr
   },[key,locationKey,audience.id]);
 
   const options=[{id:"mine",name:"Mi agenda"},{id:"following",name:"Siguiendo"},
-    {id:"suggested",name:"Sugeridos"},...audience.groups];
+    {id:"venues",name:"Lugares que sigo"},{id:"suggested",name:"Sugeridos"},...audience.groups];
   const layerNames=new Map(options.map(o=>[o.id,o.name]));
   const selected=params.get("capas")?.split(",")??
     (group?[group]:only==="mine"||only==="going"?[only]:params.has("desde")?defaultLayers:preferred);

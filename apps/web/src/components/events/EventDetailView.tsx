@@ -123,7 +123,8 @@ export function EventDetailView({
   const plan=occurrence.social.events[0];
   const metaParts = [placeLine || null, priceLabel].filter(Boolean);
 
-  const images = [event.cover_image_url, ...(event.gallery_urls ?? [])].filter(
+  const cover = event.cover_image_url ?? event.venue?.avatar_url ?? null;
+  const images = [cover, ...(event.gallery_urls ?? [])].filter(
     (src): src is string => Boolean(src),
   ).map(src=>profileMediaUrl(src));
   const instagramUrl = isInstagramUrl(event.site_url) ? event.site_url : null;
@@ -183,7 +184,29 @@ export function EventDetailView({
 
       {metaParts.length > 0 ? (
         <p className="text-pretty text-sm text-neutral-300">
-          {placeLine && mapsUrl ? (
+          {placeLine && event.venue?.slug ? (
+            <>
+              <Link
+                href={`/l/${event.venue.slug}`}
+                className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
+              >
+                {placeLine}
+              </Link>
+              {mapsUrl ? (
+                <>
+                  {" "}
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-ink-muted underline decoration-divider underline-offset-4 hover:text-accent-300"
+                  >
+                    (Mapa)
+                  </a>
+                </>
+              ) : null}
+            </>
+          ) : placeLine && mapsUrl ? (
             <a
               href={mapsUrl}
               target="_blank"

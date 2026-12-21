@@ -44,7 +44,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
           {ended?<span className="rounded-full border border-border px-2 py-1 text-ink-muted">Ya pasó</span>:null}
         </div>
         <h3 className="mt-1 text-lg font-semibold leading-tight"><Link href={link}>{event.title}</Link></h3>
-        <p className="mt-1 text-sm text-ink-muted">{[plan.venue_name,plan.zone??plan.city].filter(Boolean).join(" · ")}</p>
+        <p className="mt-1 text-sm text-ink-muted">{plan.venue_slug&&plan.venue_name?<Link href={`/l/${plan.venue_slug}`} className="hover:text-accent-300">{plan.venue_name}</Link>:plan.venue_name}{[plan.zone??plan.city].filter(Boolean).map(place=><span key={place as string}> · {place as string}</span>)}</p>
         {repeat&&<p className="mt-1 text-xs text-ink-muted">{repeat}{context!=="calendar"?" · próxima edición":""}</p>}
         {first?.note&&<p className="mt-2 break-words text-sm">«{first.note}»</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
@@ -58,7 +58,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
             displayName={first?.name??plan.author_name} initialFollowing={false} loggedIn={Boolean(audience.id)}/>
         </div>}
         {context==="calendar"&&<p className="mt-1 text-xs text-accent">{[
-          plan.own&&"Tus planes",plan.saved&&"Mi agenda",plan.following&&"Siguiendo",...plan.contributions.map(c=>`${audience.groups.find(g=>g.id===c.group_id)?.name??"Grupo"} · ${c.name}`)
+          plan.own&&"Tus planes",plan.saved&&"Mi agenda",plan.venueFollowing?"Lugar que sigo":plan.following&&"Siguiendo",...plan.contributions.map(c=>`${audience.groups.find(g=>g.id===c.group_id)?.name??"Grupo"} · ${c.name}`)
         ].filter(Boolean).join(" / ")}</p>}
         {!ended&&<PlanActions key={`${plan.saved}-${plan.going}-${audience.id}`} plan={plan} audience={audience} showGoing={context==="calendar"&&plan.saved}/>}
       </div>

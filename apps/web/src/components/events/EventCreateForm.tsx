@@ -19,9 +19,10 @@ import { EventDateTimePicker } from "@/components/events/EventDateTimePicker";
 import { EventMediaField } from "@/components/events/EventMediaField";
 import { RecurrenceScopeDialog, type RecurrenceScope } from "@/components/events/RecurrenceScopeDialog";
 import { RichTextEditor } from "@/components/events/RichTextEditor";
-import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
+import { VenuePickerField, type VenuePickerValue } from "@/components/events/VenuePickerField";
 import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
 import { rememberedSection, safeReturnPath } from "@/lib/return-to";
+import { createAppVenue, type VenueSummary } from "@/lib/venues";
 import { clearGuestPlan, planTimes, readGuestPlan, saveGuestPlan } from "./quick-plan";
 import { RepostMatches } from "./RepostMatches";
 
@@ -40,6 +41,7 @@ export type EventFormInitial = {
   locationMode: "physical" | "online" | "hybrid";
   onlineUrl: string;
   locationLabel: string;
+  venue?: VenueSummary | null;
   siteUrl: string;
   ticketsUrl: string;
   isFree: boolean;
@@ -142,7 +144,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   const [repeatUntil, setRepeatUntil] = useState(
     untilDateValue(initialRepeat.until, initial?.timezone ?? DEFAULT_TIMEZONE),
   );
-  const [locationLabel, setLocationLabel] = useState(initial?.locationLabel ?? "");
+  const [venueValue, setVenueValue] = useState<VenuePickerValue>(() =>
+    initial?.venue && initial.venue.kind === "place"
+      ? { mode: "venue", venue: initial.venue }
+      : { mode: "address", label: initial?.locationLabel ?? "" },
+  );
   const [allowContact, setAllowContact] = useState(
     initial?.allowContact ?? defaultContact?.allowContact ?? false,
   );
@@ -177,7 +183,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
     if (draft) {
       setTitle(draft.title);
       setLocationMode(draft.locationMode);
-      setLocationLabel(draft.locationLabel);
+      setVenueValue({ mode: "address", label: draft.locationLabel });
       if (draft.locationMode === "online") setOnlineUrl(draft.link);
       else setSiteUrl(draft.link);
       setRange({ start: toZonedTime(draft.startsAt, timezone), end: toZonedTime(draft.endsAt, timezone) });
@@ -211,10 +217,25 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
     const nextEnd = ensureEndsAfterStart(startsAt, endsAt);
     try {
       if (!title.trim()) throw new Error("Escribí un título.");
-      const samePlace = locationLabel === initial?.locationLabel && locationMode === initial.locationMode;
-      if (!online && !locationLabel.trim() && !samePlace) throw new Error("Indicá el lugar o elegí online.");
-      if (!online && !samePlace && locationLabel.length > 300)
-        throw new Error("Usá hasta 300 caracteres para el lugar.");
+      const addressLabel = venueValue.mode === "address" ? venueValue.label : "";
+      const sameVenue =
+        locationMode === initial?.locationMode &&
+        ((venueValue.mode === "venue" && initial?.venue?.id === venueValue.venue.id) ||
+          (venueValue.mode === "address" &&
+            (!initial?.venue || initial.venue.kind !== "place") &&
+            addressLabel === initial?.locationLabel));
+      if (!online && !sameVenue) {
+        if (venueValue.mode === "address") {
+          if (!addressLabel.trim()) throw new Error("Indicá el lugar o elegí online.");
+          if (addressLabel.length > 300) throw new Error("Usá hasta 300 caracteres para el lugar.");
+        } else if (venueValue.mode === "create") {
+          if (!venueValue.name.trim()) throw new Error("Escribí el nombre del lugar.");
+          const web = venueValue.websiteUrl.trim();
+          if (web && !/^https?:\/\//i.test(web)) {
+            throw new Error("El enlace del lugar debe comenzar con https:// o http://.");
+          }
+        }
+      }
       const link = (online ? onlineUrl : siteUrl).trim();
       if (link && !/^https?:\/\//i.test(link))
         throw new Error("El enlace debe comenzar con https:// o http://.");
@@ -225,7 +246,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           ...times,
           allDay,
           locationMode,
-          locationLabel: online ? "" : locationLabel,
+          locationLabel: online ? "" : addressLabel,
           link,
         });
         window.location.assign("/auth/login?next=/events/new");
@@ -251,6 +272,32 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
             byday: freq === "WEEKLY" && freqToForm(initialRepeat.freq) === "weekly" ? initialRepeat.byday : null,
           })
         : null;
+      let resolvedVenueId: string | null | undefined;
+      let resolvedLocationLabel: string | null | undefined;
+      if (online) {
+        resolvedVenueId = null;
+        resolvedLocationLabel = null;
+      } else if (sameVenue) {
+        resolvedVenueId = undefined;
+        resolvedLocationLabel = undefined;
+      } else if (venueValue.mode === "venue") {
+        resolvedVenueId = venueValue.venue.id;
+        resolvedLocationLabel = undefined;
+      } else if (venueValue.mode === "create") {
+        const { venue: createdVenue } = await createAppVenue({
+          name: venueValue.name.trim(),
+          address: venueValue.address.trim() || null,
+          avatarUrl: venueValue.avatarUrl,
+          websiteUrl: venueValue.websiteUrl.trim() || null,
+          googlePlaceId: venueValue.googlePlaceId,
+        });
+        setVenueValue({ mode: "venue", venue: createdVenue });
+        resolvedVenueId = createdVenue.id;
+        resolvedLocationLabel = undefined;
+      } else {
+        resolvedVenueId = undefined;
+        resolvedLocationLabel = addressLabel.trim() || null;
+      }
       const parsed = CreateEventSchema.parse({
         title: title.trim(),
         descriptionHtml: descriptionHtml.trim(),
@@ -261,7 +308,8 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
         timezone,
         rrule: nextRrule,
         locationMode,
-        locationLabel: samePlace ? undefined : online ? null : locationLabel.trim() || null,
+        venueId: resolvedVenueId,
+        locationLabel: resolvedLocationLabel,
         onlineUrl: locationMode === "physical" ? null : onlineUrl.trim() || null,
         siteUrl: siteUrl.trim() || null,
         ticketsUrl: String(fd.get("ticketsUrl") ?? "") || null,
@@ -447,12 +495,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
               Lugar
             </label>
             {publisher ? (
-              <LocationAutocomplete
+              <VenuePickerField
                 id="locationLabel"
-                name="locationLabel"
-                value={locationLabel}
-                onChange={setLocationLabel}
-                placeholder="Bar, plaza o dirección"
+                value={venueValue}
+                onChange={setVenueValue}
+                placeholder="Bebop Club, Konex o una dirección"
               />
             ) : (
               <input
@@ -460,8 +507,8 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
                 className="input-field"
                 required
                 maxLength={300}
-                value={locationLabel}
-                onChange={(e) => setLocationLabel(e.target.value)}
+                value={venueValue.mode === "address" ? venueValue.label : ""}
+                onChange={(e) => setVenueValue({ mode: "address", label: e.target.value })}
                 placeholder="Bar, plaza o dirección"
               />
             )}

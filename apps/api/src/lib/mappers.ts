@@ -84,6 +84,120 @@ export function toOwnerProfile(row: ProfileRow): OwnerProfileDto {
   };
 }
 
+export type VenueRow = {
+  id: string;
+  kind: string | null;
+  slug: string | null;
+  name: string;
+  address: string | null;
+  city: string | null;
+  zone: string | null;
+  country: string | null;
+  avatar_url: string | null;
+  cover_url: string | null;
+  bio: string | null;
+  website_url: string | null;
+  google_place_id: string | null;
+  created_by: string | null;
+  owner_id: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type VenueDto = {
+  id: string;
+  kind: string;
+  slug: string | null;
+  name: string;
+  address: string | null;
+  city: string | null;
+  zone: string | null;
+  country: string | null;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  bio: string | null;
+  websiteUrl: string | null;
+  googlePlaceId: string | null;
+  isOwner: boolean;
+  followersCount?: number;
+  isFollowing?: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+};
+
+export function isVenueOwner(
+  row: Pick<VenueRow, "owner_id" | "created_by">,
+  userId: string | null | undefined,
+): boolean {
+  if (!userId) return false;
+  return (row.owner_id ?? row.created_by) === userId;
+}
+
+export function toVenueDto(
+  row: VenueRow,
+  opts?: { viewerId?: string | null; followersCount?: number; isFollowing?: boolean },
+): VenueDto {
+  return {
+    id: row.id,
+    kind: row.kind ?? "address",
+    slug: row.slug,
+    name: row.name,
+    address: row.address,
+    city: row.city,
+    zone: row.zone,
+    country: row.country,
+    avatarUrl: row.avatar_url,
+    coverUrl: row.cover_url,
+    bio: row.bio,
+    websiteUrl: row.website_url,
+    googlePlaceId: row.google_place_id,
+    isOwner: isVenueOwner(row, opts?.viewerId),
+    ...(opts?.followersCount !== undefined ? { followersCount: opts.followersCount } : {}),
+    ...(opts?.isFollowing !== undefined ? { isFollowing: opts.isFollowing } : {}),
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+  };
+}
+
+export type VenueOccurrenceDto = {
+  occurrenceId: string;
+  eventId: string;
+  startsAt: string;
+  endsAt: string;
+  allDay: boolean;
+  timezone: string;
+  title: string;
+  coverImageUrl: string | null;
+  venueAvatarUrl: string | null;
+  visibility: string;
+  authorId: string;
+  authorSlug: string;
+  authorName: string;
+};
+
+export function toVenueOccurrenceDto(
+  row: Record<string, unknown>,
+  venueAvatarUrl: string | null,
+): VenueOccurrenceDto {
+  const cover = row.cover_image_url ? String(row.cover_image_url) : null;
+  return {
+    occurrenceId: String(row.occurrence_id),
+    eventId: String(row.event_id),
+    startsAt: String(row.starts_at),
+    endsAt: String(row.ends_at),
+    allDay: Boolean(row.all_day),
+    timezone: String(row.timezone),
+    title: String(row.title),
+    // Sin foto propia, el evento usa la foto del lugar (fase 3 en las demás vistas).
+    coverImageUrl: cover ?? venueAvatarUrl,
+    venueAvatarUrl,
+    visibility: String(row.visibility),
+    authorId: String(row.author_id),
+    authorSlug: String(row.author_slug),
+    authorName: String(row.author_name),
+  };
+}
+
 export type OccurrenceDto = {
   occurrenceId: string;
   eventId: string;

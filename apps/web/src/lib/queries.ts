@@ -72,7 +72,7 @@ export async function getOccurrenceDetail(
           id, slug, display_name, avatar_url,
           allow_contact, instagram_handle, whatsapp_phone, contact_email
         ),
-        venue:venues ( name, address, zone, city ),
+        venue:venues ( slug, name, address, zone, city, avatar_url ),
         event_tags ( tag:tags ( id, slug, name ) )
       )
     `,
@@ -121,7 +121,7 @@ export async function getEventForEdit(eventId: string, userId: string) {
       id, title, description_html, visibility, starts_at, ends_at, all_day, rrule,
       site_url, tickets_url, is_free, price_label, linked_birthday, cover_image_url, gallery_urls,
       allow_contact, contact_instagram, contact_whatsapp, contact_email, author_id,
-      venue:venues ( name, address ),
+      venue:venues ( id, kind, slug, name, address, city, zone, avatar_url, website_url, google_place_id ),
       event_tags ( tag:tags ( slug ) )
     `,
     )
@@ -137,7 +137,19 @@ export async function getEventForEdit(eventId: string, userId: string) {
     .filter(Boolean)
     .join(", ");
 
-  const venueRaw = data.venue as { name: string | null; address: string | null } | { name: string | null; address: string | null }[] | null;
+  type EditVenueRow = {
+    id: string;
+    kind: string | null;
+    slug: string | null;
+    name: string;
+    address: string | null;
+    city: string | null;
+    zone: string | null;
+    avatar_url: string | null;
+    website_url: string | null;
+    google_place_id: string | null;
+  };
+  const venueRaw = data.venue as EditVenueRow | EditVenueRow[] | null;
   const venue = Array.isArray(venueRaw) ? venueRaw[0] : venueRaw;
 
   const images = [
@@ -155,6 +167,20 @@ export async function getEventForEdit(eventId: string, userId: string) {
     allDay: Boolean(data.all_day),
     rrule: (data.rrule as string | null) ?? "",
     locationLabel: [venue?.name, venue?.address].filter(Boolean).join(", "),
+    venue: venue
+      ? {
+          id: venue.id,
+          kind: venue.kind ?? "address",
+          slug: venue.slug,
+          name: venue.name,
+          address: venue.address,
+          city: venue.city,
+          zone: venue.zone,
+          avatarUrl: venue.avatar_url,
+          websiteUrl: venue.website_url,
+          googlePlaceId: venue.google_place_id,
+        }
+      : null,
     siteUrl: (data.site_url as string | null) ?? "",
     ticketsUrl: (data.tickets_url as string | null) ?? "",
     isFree: Boolean(data.is_free),
@@ -209,7 +235,7 @@ export async function exploreOccurrences(opts: {
       event:events!inner (
         title, cover_image_url, editorial_status, visibility, deleted_at,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone ),
+        venue:venues ( zone, avatar_url ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
@@ -229,7 +255,7 @@ export async function exploreOccurrences(opts: {
     const r = row as Record<string, unknown>;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
-    const venue = event.venue as { zone: string | null } | null;
+    const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
     const eventTags =
       (event.event_tags as Array<{ tag: { slug: string } }> | undefined) ?? [];
     return {
@@ -239,7 +265,7 @@ export async function exploreOccurrences(opts: {
       ends_at: r.ends_at as string,
       all_day: r.all_day as boolean,
       timezone: r.timezone as string,
-      cover_image_url: (event.cover_image_url as string | null) ?? null,
+      cover_image_url: (event.cover_image_url as string | null) ?? venue?.avatar_url ?? null,
       author_slug: author.slug,
       author_name: author.display_name,
       zone: venue?.zone ?? null,
@@ -286,7 +312,7 @@ export async function getFollowingOccurrences(
       event:events!inner (
         title, cover_image_url, author_id,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone ),
+        venue:venues ( zone, avatar_url ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
@@ -304,7 +330,7 @@ export async function getFollowingOccurrences(
     const r = row as Record<string, unknown>;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
-    const venue = event.venue as { zone: string | null } | null;
+    const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
     const eventTags =
       (event.event_tags as Array<{ tag: { slug: string } }> | undefined) ?? [];
     return {
@@ -314,7 +340,7 @@ export async function getFollowingOccurrences(
       ends_at: r.ends_at as string,
       all_day: r.all_day as boolean,
       timezone: r.timezone as string,
-      cover_image_url: (event.cover_image_url as string | null) ?? null,
+      cover_image_url: (event.cover_image_url as string | null) ?? venue?.avatar_url ?? null,
       author_slug: author.slug,
       author_name: author.display_name,
       zone: venue?.zone ?? null,
@@ -346,7 +372,7 @@ export async function getGoingOccurrences(
       event:events!inner (
         title, cover_image_url,
         author:profiles!events_author_id_fkey ( slug, display_name ),
-        venue:venues ( zone ),
+        venue:venues ( zone, avatar_url ),
         event_tags ( tag:tags ( slug ) )
       )
     `,
@@ -361,7 +387,7 @@ export async function getGoingOccurrences(
     const r = row as Record<string, unknown>;
     const event = r.event as Record<string, unknown>;
     const author = event.author as { slug: string; display_name: string };
-    const venue = event.venue as { zone: string | null } | null;
+    const venue = event.venue as { zone: string | null; avatar_url?: string | null } | null;
     const eventTags =
       (event.event_tags as Array<{ tag: { slug: string } }> | undefined) ?? [];
     return {
@@ -371,7 +397,7 @@ export async function getGoingOccurrences(
       ends_at: r.ends_at as string,
       all_day: r.all_day as boolean,
       timezone: r.timezone as string,
-      cover_image_url: (event.cover_image_url as string | null) ?? null,
+      cover_image_url: (event.cover_image_url as string | null) ?? venue?.avatar_url ?? null,
       author_slug: author.slug,
       author_name: author.display_name,
       zone: venue?.zone ?? null,
@@ -458,7 +484,7 @@ const HOME_OCCURRENCE_SELECT = `
     title, cover_image_url, is_free, price_label, site_url, visibility, author_id,
     editorial_status, deleted_at,
     author:profiles!events_author_id_fkey ( slug, display_name ),
-    venue:venues ( name, zone ),
+    venue:venues ( name, zone, avatar_url ),
     event_tags ( tag:tags ( slug ) )
   )
 `;
@@ -475,7 +501,7 @@ function mapHomeRows(data: unknown, goingIds: Set<string>): HomeCalendarEvent[] 
     if (!event) return [];
     const author = first(event.author as { slug: string; display_name: string } | { slug: string; display_name: string }[] | null);
     if (!author) return [];
-    const venue = first(event.venue as { name: string | null; zone: string | null } | { name: string | null; zone: string | null }[] | null);
+    const venue = first(event.venue as { name: string | null; zone: string | null; avatar_url?: string | null } | { name: string | null; zone: string | null; avatar_url?: string | null }[] | null);
     const eventTags = (event.event_tags as Array<{ tag: { slug: string } }> | undefined) ?? [];
     const id = row.id as string;
     const place = [venue?.name, venue?.zone].filter(Boolean).join(" · ") || venue?.zone || null;
@@ -487,7 +513,7 @@ function mapHomeRows(data: unknown, goingIds: Set<string>): HomeCalendarEvent[] 
         ends_at: row.ends_at as string,
         all_day: row.all_day as boolean,
         timezone: row.timezone as string,
-        cover_image_url: (event.cover_image_url as string | null) ?? null,
+        cover_image_url: (event.cover_image_url as string | null) ?? venue?.avatar_url ?? null,
         author_slug: author.slug,
         author_name: author.display_name,
         zone: venue?.zone ?? null,

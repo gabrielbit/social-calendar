@@ -9,6 +9,7 @@ export type Audience = {
   private:boolean;
   groups:PlanGroup[];
   follows:string[];
+  venueFollows:string[];
   connected:boolean;
 };
 export type Repost = {id:string; name:string; slug:string; note:string; shared_at:string};
@@ -25,8 +26,11 @@ export type SocialDate = ExploreResult & PersonalState & {
   published_at:string;
   reposts:Repost[];
   venue_name:string|null;
+  venue_id?:string|null;
+  venue_slug?:string|null;
   city:string|null;
   following:boolean;
+  venueFollowing?:boolean;
   suggested:boolean;
   own:boolean;
   is_free?:boolean;
@@ -60,6 +64,7 @@ export function inLayer(event:SocialDate, layers:string[]) {
   return (layers.includes("mine") && (event.saved || event.own)) ||
     (layers.includes("going") && event.going) ||
     (layers.includes("following") && event.following) ||
+    (layers.includes("venues") && event.venueFollowing) ||
     (layers.includes("suggested") && event.suggested) ||
     event.contributions.some(c=>layers.includes(c.group_id));
 }
