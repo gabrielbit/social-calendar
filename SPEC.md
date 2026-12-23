@@ -61,6 +61,7 @@ El piloto funciona sin calendario externo. Quedan fuera asistencia pública, cum
 
 ## Stack decidido
 - Frontend: Next.js App Router (Vercel) — lecturas públicas directas a Postgres con RLS
+- App móvil: React Native con Expo (`apps/mobile`) para iOS y Android, sobre el mismo Supabase y la misma API
 - Backend escrituras: Fastify (Railway)
 - Worker/cron: Node (Railway)
 - DB/Auth/Storage: Supabase (Postgres + PostGIS + RLS)
@@ -72,6 +73,7 @@ agenda-comunidad/
   SPEC.md
   docs/adr/
   apps/web/
+  apps/mobile/
   apps/api/
   apps/worker/
   packages/domain/
