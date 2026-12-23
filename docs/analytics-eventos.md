@@ -71,12 +71,14 @@ La primera carga la registra GTM. Las navegaciones siguientes también envían `
 | `muro-ver-calendario` | Ver en calendario |
 | `muro-buscar-personas` | Abrir búsqueda |
 | `muro-abrir-plan` | Abrir un plan |
+| `muro-abrir-agenda` / `calendario-abrir-agenda` / `ficha-abrir-agenda` / `perfil-abrir-agenda` | Abrir la agenda de una persona |
 | `muro-ver-mas` / `calendario-ver-mas` | Ver más planes |
 | `calendario-filtro-rango` | Filtro de fechas |
 | `calendario-filtro-miAgenda` | Solo mi agenda |
 | `calendario-filtro-voy` | Solo Voy |
 | `calendario-filtro-lugares` | Lugares que sigo |
 | `calendario-filtro-agendas` | Combinar agendas |
+| `calendario-filtro-persona` | Aislar o dejar la agenda de una persona |
 | `calendario-filtro-fecha` | Un día |
 | `calendario-filtro-zona` | Zona |
 | `calendario-cambiar-vista` | Lista, semana o mes |

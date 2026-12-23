@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { ExternalLink, Pencil, Ticket } from "lucide-react";
 import { buildGoogleMapsUrl, resolveContactDisplay } from "@agenda/domain";
 import { ContactLinks } from "@/components/contact/ContactLinks";
@@ -14,10 +14,12 @@ import { profileMediaUrl } from "@/lib/profile-media";
 import { useEventDetailNavigateAway } from "@/components/events/EventDetailDialog";
 import { EventFlyer } from "@/components/events/EventFlyer";
 import { InstagramSource } from "@/components/events/InstagramSource";
-import { formatEventClock, formatEventDate } from "@/lib/dates";
+import { eventDayKey, formatEventClock, formatEventDate } from "@/lib/dates";
 import { rememberedSection, returnToLabel, safeReturnPath } from "@/lib/return-to";
 import type { OccurrenceDetail } from "@/lib/types";
 import { track } from "@/lib/analytics";
+import { PersonChip } from "@/components/agenda/PersonChip";
+import { personAgendaHref } from "@/lib/person-agenda";
 
 type EventDetailViewProps = {
   occurrence: OccurrenceDetail;
@@ -68,6 +70,14 @@ export function EventDetailView({
   const pathname = usePathname();
   const router = useRouter();
   const navigateAway = useEventDetailNavigateAway();
+  function openAgenda(href: string) {
+    return (event: MouseEvent<HTMLAnchorElement>) => {
+      track("ficha", "abrir", "agenda");
+      if (!navigateAway || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      navigateAway(href);
+    };
+  }
   const leaveTo = safeReturnPath(returnTo);
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [suspendError, setSuspendError] = useState<string | null>(null);
@@ -124,6 +134,10 @@ export function EventDetailView({
 
   const priceLabel = event.is_free ? "gratis" : event.price_label;
   const plan=occurrence.social.events[0];
+  const follows = occurrence.social.audience.follows;
+  const featured = plan?.reposts.find((post) => follows.includes(post.id)) ?? plan?.reposts[0] ??
+    (author ? { id: author.id ?? event.author_id, name: author.display_name, slug: author.slug } : null);
+  const agendaDay = eventDayKey(occurrence.starts_at, occurrence.timezone);
   const metaParts = [placeLine || null, priceLabel].filter(Boolean);
 
   const cover = event.cover_image_url ?? event.venue?.avatar_url ?? null;
@@ -154,12 +168,7 @@ export function EventDetailView({
       <div className="flex items-center gap-2">
         <p className="text-[12.5px] text-accent-300">{whenLabel}</p>
         {curatedFrom ? (
-          <p className="text-[11.5px] text-neutral-500">
-            · Compartido por{" "}
-            <Link href={`/a/${curatedFrom.slug}`} className="hover:text-accent-300">
-              @{curatedFrom.slug}
-            </Link>
-          </p>
+          <PersonChip slug={curatedFrom.slug} name={curatedFrom.display_name} origen="ficha" fecha={agendaDay} prefix="Compartió" />
         ) : null}
       </div>
 
@@ -232,14 +241,31 @@ export function EventDetailView({
       {occurrence.cancelled || event.editorial_status==="cancelled" || Date.parse(occurrence.ends_at)<=Date.now() ? (
         <p role="status" className="text-sm text-accent">
           {occurrence.cancelled || event.editorial_status==="cancelled"?"Se canceló esta fecha.":"Esta fecha ya pasó."}
-          {author&&<Link className="ml-1 underline" href={`/a/${author.slug}`}>Ver próximos planes</Link>}
+          {featured ? (
+            <Link
+              className="ml-1 underline"
+              href={personAgendaHref(featured.slug, { fecha: agendaDay })}
+              onClick={openAgenda(personAgendaHref(featured.slug, { fecha: agendaDay }))}
+            >
+              Ver agenda de {featured.name}
+            </Link>
+          ) : null}
         </p>
       ) : plan ? (
         <div className="space-y-2">
           {plan.reposts.map(post=><p key={post.id} className="break-words text-sm text-ink-muted">
-            <Link className="text-accent" href={`/a/${post.slug}`}>{post.name}</Link>
-            {post.note?`: «${post.note}»`:" compartió este plan"}
+            <PersonChip slug={post.slug} name={post.name} origen="ficha" fecha={agendaDay} prefix="Compartió" />
+            {post.note? <span className="ml-1">«{post.note}»</span> : null}
           </p>)}
+          {featured ? (
+            <Link
+              href={personAgendaHref(featured.slug, { fecha: agendaDay })}
+              className="inline-flex text-sm text-accent"
+              onClick={openAgenda(personAgendaHref(featured.slug, { fecha: agendaDay }))}
+            >
+              Ver agenda de {featured.name}
+            </Link>
+          ) : null}
           <PlanActions key={`${plan.occurrence_id}-${plan.saved}-${plan.going}`} plan={plan} audience={occurrence.social.audience} showGoing goingCard origen="ficha"/>
         </div>
       ):null}
@@ -313,9 +339,7 @@ export function EventDetailView({
         {author ? (
           <>
             Publicado por{" "}
-            <Link href={`/a/${author.slug}`} className="text-neutral-400 hover:text-accent-300">
-              {author.display_name}
-            </Link>
+            <PersonChip slug={author.slug} name={author.display_name} origen="ficha" fecha={agendaDay} />
           </>
         ) : (
           null
@@ -338,7 +362,11 @@ export function EventDetailView({
 
       {agendaSlug ? (
         <p className="text-sm text-neutral-500">
-          <Link href={`/a/${agendaSlug}`} className="hover:text-accent-300">
+          <Link
+            href={personAgendaHref(agendaSlug, { fecha: agendaDay })}
+            className="hover:text-accent-300"
+            onClick={openAgenda(personAgendaHref(agendaSlug, { fecha: agendaDay }))}
+          >
             ← Volver a la agenda
           </Link>
         </p>

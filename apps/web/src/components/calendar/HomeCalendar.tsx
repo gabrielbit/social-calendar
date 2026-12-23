@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { addDays, addMonths, eachDayOfInterval, isSameMonth } from "date-fns";
+import { useRouter, useSearchParams } from "next/navigation";
+import { addDays, addMonths } from "date-fns";
 import {
   Building2,
   Cake,
@@ -30,7 +30,9 @@ import {
   formatWeekdayLong,
   formatWeekdayShort,
   formatWeekLabel,
+  monthGridDays,
   nameInitials,
+  sameZonedMonth,
   startOfMonthZoned,
   startOfWeekMonday,
   weekDaysFrom,
@@ -51,7 +53,9 @@ import {
 } from "@/lib/social";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { cn } from "@/lib/utils";
-import { capaAnalytics, track } from "@/lib/analytics";
+import { capaAnalytics, track, type AnalyticsOrigin } from "@/lib/analytics";
+import type { AgendaPerson } from "@/lib/person-agenda";
+import { agendaAttribution } from "@/lib/person-agenda";
 
 type CalMode = "semana" | "mes";
 
@@ -67,9 +71,15 @@ type HomeCalendarProps = {
   userId: string;
   initialMode?: CalMode;
   initialDay?: string;
+  basePath?: string;
+  person?: AgendaPerson | null;
+  followIds?: string[];
+  people?: { id: string; slug: string; name: string }[];
+  origen?: AnalyticsOrigin;
 };
 
-function toTile(event: SocialDate): HomeCalendarEvent {
+function toTile(event: SocialDate, followIds: string[] = []): HomeCalendarEvent {
+  const attribution = agendaAttribution(event, followIds);
   return {
     ...event,
     cover_image_url: profileMediaUrl(event.cover_image_url),
@@ -77,6 +87,7 @@ function toTile(event: SocialDate): HomeCalendarEvent {
     price_label: event.is_free ? "gratis" : (event.price_label ?? null),
     is_free: Boolean(event.is_free),
     site_url: event.site_url ?? null,
+    shared_by_name: attribution && attribution.id !== event.author_id ? attribution.name : null,
   };
 }
 
@@ -130,8 +141,14 @@ export function HomeCalendar({
   userId,
   initialMode = "semana",
   initialDay,
+  basePath = "/mi-agenda",
+  person = null,
+  followIds = [],
+  people = [],
+  origen = "calendario",
 }: HomeCalendarProps) {
   const params = useSearchParams();
+  const router = useRouter();
   const [mode, setMode] = useState<CalMode>(initialMode);
   const [cursor, setCursor] = useState(() => (initialDay ? new Date(`${initialDay}T12:00`) : new Date()));
   const [focusDay, setFocusDay] = useState<string | null>(initialDay ?? null);
@@ -142,6 +159,7 @@ export function HomeCalendar({
   const extrasKey = calendarExtrasKey(userId);
   const locationKey = zonePreferenceKey(userId);
   const groupIds = groups.map((group) => group.id).join(",");
+  const scoped = Boolean(person);
 
   const layerOptions = [
     { key: "mine", label: "Mi agenda", icon: Heart },
@@ -157,6 +175,11 @@ export function HomeCalendar({
     const search = new URLSearchParams(window.location.search);
     const id = search.get("e");
     if (id) setOpenOccurrenceId(id);
+    if (scoped) {
+      setLayers([]);
+      setLocation("");
+      return;
+    }
     const preferred = readStringArray(layersKey) ?? defaultLayers;
     const savedExtras = readStringArray(extrasKey);
     const extras = savedExtras
@@ -177,18 +200,22 @@ export function HomeCalendar({
     } catch {
       /* Zone preference is optional. */
     }
-  }, [layersKey, extrasKey, locationKey, groupIds]);
+  }, [layersKey, extrasKey, locationKey, groupIds, scoped]);
 
   const weekStart = useMemo(() => startOfWeekMonday(cursor), [cursor]);
   const monthStart = useMemo(() => startOfMonthZoned(cursor), [cursor]);
   const todayKey = zonedDayKey(new Date());
 
   const visibleEvents = useMemo(
-    () => events.filter((event) => inLayer(event, layers) && planMatchesLocation(event, location, layers)).map(toTile),
-    [events, layers, location],
+    () =>
+      (scoped
+        ? events
+        : events.filter((event) => inLayer(event, layers) && planMatchesLocation(event, location, layers))
+      ).map((event) => toTile(event, followIds)),
+    [events, layers, location, scoped, followIds],
   );
-  const showPersonal = layers.includes("personal");
-  const showBirthdays = layers.includes("fechas");
+  const showPersonal = !scoped && layers.includes("personal");
+  const showBirthdays = !scoped && layers.includes("fechas");
   const visiblePersonal = useMemo(() => (showPersonal ? personal : []), [showPersonal, personal]);
   const visibleBirthdays = useMemo(() => (showBirthdays ? birthdays : []), [showBirthdays, birthdays]);
 
@@ -197,9 +224,7 @@ export function HomeCalendar({
   }, [weekStart, monthStart, visibleEvents, visiblePersonal, visibleBirthdays]);
 
   const monthDays = useMemo(() => {
-    const gridStart = startOfWeekMonday(monthStart);
-    const gridEnd = addDays(startOfWeekMonday(addDays(addMonths(monthStart, 1), -1)), 6);
-    return eachDayOfInterval({ start: gridStart, end: gridEnd }).map((date) =>
+    return monthGridDays(monthStart).map((date) =>
       buildDay(date, monthStart, false, visibleEvents, visiblePersonal, visibleBirthdays),
     );
   }, [monthStart, visibleEvents, visiblePersonal, visibleBirthdays]);
@@ -207,19 +232,19 @@ export function HomeCalendar({
   const label = mode === "mes" ? formatMonthLabel(monthStart) : formatWeekLabel(weekStart);
 
   function goToday() {
-    track("calendario", "filtro", "fecha", { valor: "hoy" });
+    track(origen, "filtro", "fecha", { valor: "hoy" });
     setCursor(new Date());
     setFocusDay(null);
   }
 
   function goPrev() {
-    track("calendario", "cambiar", "periodo", { valor: "anterior" });
+    track(origen, "cambiar", "periodo", { valor: "anterior" });
     setCursor((current) => (mode === "mes" ? addMonths(current, -1) : addDays(startOfWeekMonday(current), -7)));
     setFocusDay(null);
   }
 
   function goNext() {
-    track("calendario", "cambiar", "periodo", { valor: "siguiente" });
+    track(origen, "cambiar", "periodo", { valor: "siguiente" });
     setCursor((current) => (mode === "mes" ? addMonths(current, 1) : addDays(startOfWeekMonday(current), 7)));
     setFocusDay(null);
   }
@@ -227,12 +252,19 @@ export function HomeCalendar({
   function vistaHref(vista: "lista" | "semana" | "mes") {
     const query = new URLSearchParams(params.toString());
     query.set("vista", vista);
-    const social = layers.filter((value) => !isCalendarExtra(value));
-    query.set("capas", social.join(","));
+    if (!scoped) {
+      const social = layers.filter((value) => !isCalendarExtra(value));
+      query.set("capas", social.join(","));
+    }
     query.delete("grupo");
     query.delete("solo");
     query.delete("desde");
-    return `/mi-agenda?${query.toString()}`;
+    return `${basePath}?${query.toString()}`;
+  }
+
+  function selectMode(next: CalMode) {
+    setMode(next);
+    router.replace(vistaHref(next), { scroll: false });
   }
 
   function toggleLayer(key: string) {
@@ -266,11 +298,23 @@ export function HomeCalendar({
 
   const weekCols = focusDay
     ? weekDays.map((day) => (day.key === focusDay ? "minmax(18rem,2.6fr)" : "minmax(9.5rem,0.85fr)")).join(" ")
-    : "repeat(7, minmax(0, 1fr))";
+    : "repeat(7, minmax(8.75rem, 1fr))";
 
   return (
     <>
-    <div className="flex h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] flex-col px-3 pb-3 pt-2 sm:px-4">
+    <div className={`flex flex-col px-3 pb-3 pt-2 sm:px-4 ${scoped ? "h-[calc(100dvh-11rem-env(safe-area-inset-top))]" : "h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]"}`}>
+      {person ? (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <p className="text-sm text-ink">
+            Agenda de <span className="font-medium">{person.name}</span>
+          </p>
+          {basePath === "/mi-agenda" ? (
+            <Link href="/mi-agenda" className="text-sm text-accent">
+              Volver a tus agendas
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 px-0.5 pb-2">
         <div className="flex items-center gap-1">
           <button type="button" onClick={goPrev} className="btn-ghost-cal shrink-0" aria-label="Anterior">
@@ -287,12 +331,12 @@ export function HomeCalendar({
           </button>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {googleConnected ? (
+          {!scoped && googleConnected ? (
             <span className="hidden items-center gap-1.5 text-[11px] text-ink-faint sm:inline-flex">
               <GoogleCalendarIcon className="size-3.5" />
               Conectado
             </span>
-          ) : (
+          ) : !scoped ? (
             <Link
               href="/settings"
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink"
@@ -300,22 +344,22 @@ export function HomeCalendar({
               <GoogleCalendarIcon className="size-3.5" />
               <span className="hidden sm:inline">Conectar Google</span>
             </Link>
-          )}
+          ) : null}
           <div className="seg" role="radiogroup" aria-label="Vista de calendario">
-            <ModeButton current={mode} value="semana" onSelect={setMode}>
+            <ModeButton current={mode} value="semana" origen={origen} onSelect={selectMode}>
               Semana
             </ModeButton>
-            <ModeButton current={mode} value="mes" onSelect={setMode}>
+            <ModeButton current={mode} value="mes" origen={origen} onSelect={selectMode}>
               Mes
             </ModeButton>
-            <Link href={vistaHref("lista")} className="seg-opt" onClick={() => track("calendario", "cambiar", "vista", { valor: "lista" })}>
+            <Link href={vistaHref("lista")} className="seg-opt" onClick={() => track(origen, "cambiar", "vista", { valor: "lista" })}>
               Lista
             </Link>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 px-0.5 pb-2">
+      {!scoped ? <div className="flex flex-wrap items-center gap-1.5 px-0.5 pb-2">
         {layerOptions.map(({ key, label: layerLabel, icon: Icon }) => {
           const on = layers.includes(key);
           return (
@@ -336,10 +380,20 @@ export function HomeCalendar({
             </button>
           );
         })}
+        {people.map((followed) => (
+          <Link
+            key={followed.id}
+            href={`${basePath}?vista=${mode}&persona=${followed.slug}`}
+            className="inline-flex items-center rounded-full border border-border px-2.5 py-1 text-[11px] text-ink-faint hover:text-ink-muted"
+            onClick={() => track(origen, "filtro", "persona", { valor: "aislar" })}
+          >
+            {followed.name}
+          </Link>
+        ))}
         <div className="ml-auto">
           <GroupManager groups={groups} />
         </div>
-      </div>
+      </div> : null}
 
       {mode === "semana" ? (
         <div className="cal-week min-h-0 flex-1 overflow-x-auto overflow-y-hidden" style={{ gridTemplateColumns: weekCols }}>
@@ -435,6 +489,7 @@ export function HomeCalendar({
                           key={event.occurrence_id}
                           event={event}
                           compact={compact}
+                          origen={origen}
                           onOpen={setOpenOccurrenceId}
                         />
                       ))}
@@ -446,6 +501,7 @@ export function HomeCalendar({
                       dayKey={day.key}
                       label={`${day.weekdayShort} ${day.num}`}
                       fill={empty}
+                      allowCreate={!scoped || person?.id === userId}
                     />
                   ) : null}
                 </div>
@@ -454,8 +510,8 @@ export function HomeCalendar({
           })}
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <div className="grid grid-cols-7 gap-1.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-x-auto">
+          <div className="grid min-w-[36rem] grid-cols-7 gap-1.5">
             {WEEKDAYS.map((day) => (
               <div key={day} className="px-0.5 text-[10px] uppercase text-ink-faint">
                 {day}
@@ -463,7 +519,7 @@ export function HomeCalendar({
             ))}
           </div>
           <div
-            className="grid min-h-0 flex-1 grid-cols-7 gap-1.5"
+            className="grid min-h-0 min-w-[36rem] flex-1 grid-cols-7 gap-1.5"
             style={{ gridTemplateRows: `repeat(${Math.ceil(monthDays.length / 7)}, minmax(0, 1fr))` }}
           >
             {monthDays.map((day) => (
@@ -491,6 +547,7 @@ export function HomeCalendar({
                           key={event.occurrence_id}
                           event={event}
                           month
+                          origen={origen}
                           onOpen={setOpenOccurrenceId}
                         />
                       ))}
@@ -516,11 +573,13 @@ export function HomeCalendar({
 function ModeButton({
   current,
   value,
+  origen,
   onSelect,
   children,
 }: {
   current: CalMode;
   value: CalMode;
+  origen: AnalyticsOrigin;
   onSelect: (value: CalMode) => void;
   children: React.ReactNode;
 }) {
@@ -532,7 +591,7 @@ function ModeButton({
       aria-checked={selected}
       className={cn("seg-opt", selected && "seg-opt-on")}
       onClick={() => {
-        track("calendario", "cambiar", "vista", { valor: value });
+        track(origen, "cambiar", "vista", { valor: value });
         onSelect(value);
       }}
     >
@@ -556,7 +615,7 @@ function buildDay(
     num: key.slice(8).replace(/^0/, ""),
     weekday: longWeekday ? formatWeekdayLong(date) : formatWeekdayShort(date),
     weekdayShort: formatWeekdayShort(date),
-    inMonth: isSameMonth(date, monthStart),
+    inMonth: sameZonedMonth(date, monthStart),
     events: events.filter((event) => eventDayKey(event.starts_at, event.timezone) === key),
     slots: slotsFor(events.filter((event) => eventDayKey(event.starts_at, event.timezone) === key)),
     personal: personal.filter((item) => eventDayKey(item.starts_at, item.timezone) === key),

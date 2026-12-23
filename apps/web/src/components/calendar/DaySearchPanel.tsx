@@ -5,9 +5,10 @@ type DaySearchPanelProps = {
   dayKey: string;
   label: string;
   fill?: boolean;
+  allowCreate?: boolean;
 };
 
-export function DaySearchPanel({ dayKey, label, fill = false }: DaySearchPanelProps) {
+export function DaySearchPanel({ dayKey, label, fill = false, allowCreate = true }: DaySearchPanelProps) {
   return (
     <div
       className={[
@@ -23,13 +24,15 @@ export function DaySearchPanel({ dayKey, label, fill = false }: DaySearchPanelPr
         <Search className="size-3.5 shrink-0" aria-hidden />
         Buscar planes del {label}
       </Link>
-      <Link
-        href={`/events/new?date=${dayKey}`}
-        className="flex items-center justify-center gap-2 rounded-md border border-border px-2.5 py-2 text-[13px] text-ink-muted hover:border-accent hover:text-accent"
-      >
-        <Plus className="size-3.5 shrink-0" aria-hidden />
-        Crear un plan el {label}
-      </Link>
+      {allowCreate ? (
+        <Link
+          href={`/events/new?date=${dayKey}`}
+          className="flex items-center justify-center gap-2 rounded-md border border-border px-2.5 py-2 text-[13px] text-ink-muted hover:border-accent hover:text-accent"
+        >
+          <Plus className="size-3.5 shrink-0" aria-hidden />
+          Crear un plan el {label}
+        </Link>
+      ) : null}
     </div>
   );
 }

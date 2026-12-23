@@ -14,11 +14,14 @@ import { publicExport, readProfile, relationships } from "@/lib/profile-queries"
 import { profileSharePreview } from "@/lib/share-preview";
 import { profileTypeLabel } from "@/lib/labels";
 import { ContactLinks } from "@/components/contact/ContactLinks";
+import { ReturnLink } from "@/components/layout/ReturnLink";
 import { createClient } from "@/lib/supabase/server";
+import { parseAgendaVista } from "@/lib/person-agenda";
 import type { Metadata } from "next";
 
 type Props = {
   params: Promise<{ agendaSlug: string }>;
+  searchParams: Promise<{ vista?: string; fecha?: string }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -53,10 +56,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function AgendaPage({ params }: Props) {
+export default async function AgendaPage({ params, searchParams }: Props) {
   const { agendaSlug } = await params;
+  const { vista, fecha } = await searchParams;
   const profile = await readProfile(agendaSlug);
   if (!profile) notFound();
+  const calendarView = parseAgendaVista(vista) !== "lista";
 
   const supabase = await createClient();
   const {
@@ -74,8 +79,9 @@ export default async function AgendaPage({ params }: Props) {
   const readable = isOwn || !profile.is_private || following.has(profile.id);
 
   return (
-    <Container className="py-8 sm:py-12">
-      <header className="mb-8">
+    <Container className={calendarView ? "max-w-none px-3 py-4 sm:px-4 sm:py-6" : "py-8 sm:py-12"}>
+      <ReturnLink />
+      <header className={calendarView ? "mb-4" : "mb-8"}>
         <div className="flex items-start gap-4 sm:gap-5">
           {profile.avatar_url ? (
             <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl sm:size-20">
@@ -93,7 +99,7 @@ export default async function AgendaPage({ params }: Props) {
               {profile.profile_type !== "person" ? ` · ${profileTypeLabel(profile.profile_type)}` : ""}
               {readable && profile.public_location ? ` · ${profile.public_location}` : ""}
             </p>
-            {readable && profile.bio ? <p className="mt-3 max-w-xl text-pretty text-ink-muted">{profile.bio}</p> : null}
+            {readable && profile.bio && !calendarView ? <p className="mt-3 max-w-xl text-pretty text-ink-muted">{profile.bio}</p> : null}
             {readable && profile.allow_contact &&
             (profile.instagram_handle || profile.whatsapp_phone || profile.contact_email) ? (
               <div className="mt-4">
@@ -163,7 +169,7 @@ export default async function AgendaPage({ params }: Props) {
         {isOwn ? <ProfilePrivacy profileId={profile.id} isPrivate={profile.is_private} requestCount={count ?? 0} /> : null}
       </header>
 
-      {readable ? <SocialProfile profileId={profile.id} /> : (
+      {readable ? <SocialProfile profileId={profile.id} slug={profile.slug} name={profile.display_name} vista={vista} fecha={fecha} /> : (
         <div className="rounded-2xl border border-border px-6 py-12 text-center">
           <p className="text-pretty text-ink-muted">
             {pending.has(profile.id)

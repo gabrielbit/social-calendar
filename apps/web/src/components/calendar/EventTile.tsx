@@ -89,6 +89,11 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
           {event.place ? (
             <span className="mt-0.5 block text-[11px] text-ink-muted">{event.place}</span>
           ) : null}
+          {event.shared_by_name ? (
+            <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+              Compartido por {event.shared_by_name}
+            </span>
+          ) : null}
         </span>
       </Link>
     );
@@ -143,6 +148,11 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
           {event.place ? (
             <span className="cal-tile-place mt-0.5 block truncate text-[11px] text-ink-muted">
               {event.place}
+            </span>
+          ) : null}
+          {!compact && event.shared_by_name ? (
+            <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+              Compartido por {event.shared_by_name}
             </span>
           ) : null}
         </span>

@@ -3,12 +3,14 @@ import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import type { ExploreResult } from "./types";
 
 export type PlanGroup = {id:string; name:string; owner_id:string};
+export type FollowedPerson = {id:string; slug:string; name:string};
 export type Audience = {
   id:string | null;
   name:string;
   private:boolean;
   groups:PlanGroup[];
   follows:string[];
+  people:FollowedPerson[];
   venueFollows:string[];
   connected:boolean;
 };
