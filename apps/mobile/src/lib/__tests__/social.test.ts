@@ -47,8 +47,10 @@ test("el calendario ordena por hora y el muro por actividad", () => {
   const later = plan({ occurrence_id: "later", starts_at: "2026-12-20T22:00:00.000Z", ends_at: "2026-12-20T23:00:00.000Z", activity_at: "2026-12-19T12:00:00.000Z" });
   const now = new Date("2026-12-19T15:00:00.000Z");
   const wall = filterPlans([early, later], { range: "todo", now, zone, location: "" });
+  const week = filterPlans([later, early], { range: "semana", now, zone, location: "" });
   const calendar = filterPlans([early, later], { range: "todo", now, zone, location: "", layers: ["suggested"] });
   assert.deepEqual(wall.map((event) => event.occurrence_id), ["later", "early"]);
+  assert.deepEqual(week.map((event) => event.occurrence_id), ["early", "later"]);
   assert.deepEqual(calendar.map((event) => event.occurrence_id), ["early", "later"]);
 });
 
