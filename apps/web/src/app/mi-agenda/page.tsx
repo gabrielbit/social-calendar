@@ -29,7 +29,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   if (profile && !readable) {
     return (
       <SocialBoard
-        audience={{ id: user?.id ?? null, name: "", private: true, groups: [], follows: [], people: [], venueFollows: [], connected: false }}
+        audience={{ id: user?.id ?? null, name: "", private: true, groups: [], follows: [], people: [], places: [], venueFollows: [], connected: false }}
         events={[]}
         changes={[]}
         now={new Date().toISOString()}

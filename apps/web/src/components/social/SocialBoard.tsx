@@ -5,7 +5,8 @@ import { useRouter,useSearchParams } from "next/navigation";
 import { useState,useEffect } from "react";
 import { CalendarDays,MapPin,Search,SlidersHorizontal,X } from "lucide-react";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
-import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,resolveSocialLayers,socialLayersKey,wallChronological,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,planMatchesSource,ranges,resolveSocialLayers,socialLayersKey,wallChronological,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { parsePersonSlug } from "@/lib/person-agenda";
 import { hasSharedFilter,parseDay,parseRange,parseZone } from "@/lib/view-url";
 import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
@@ -79,8 +80,12 @@ export function SocialBoard({events,audience,calendar=false,changes,now,person=n
   const mine=layers.length===1&&layers[0]==="mine";
   const going=layers.length===1&&layers[0]==="going";
   const scoped=Boolean(person);
-  const visibleEvents=person?events.filter(event=>event.author_id===person.id||event.reposts.some(post=>post.id===person.id)):events;
-  const data=collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar,wallChronological(range,day)?"start":"activity");
+  const wallPerson=!calendar?audience.people.find(item=>item.slug===parsePersonSlug(params.get("persona"))):undefined;
+  const wallPlace=!calendar?audience.places?.find(item=>item.slug===parsePersonSlug(params.get("lugar"))):undefined;
+  const wallGroup=!calendar?audience.groups.find(item=>item.id===params.get("grupo")):undefined;
+  const wallSource=wallPerson?{personId:wallPerson.id,name:wallPerson.name}:wallPlace?{venueId:wallPlace.id,name:wallPlace.name}:wallGroup?{groupId:wallGroup.id,name:wallGroup.name}:null;
+  const visibleEvents=person?events.filter(event=>event.author_id===person.id||event.reposts.some(post=>post.id===person.id)):wallSource?events.filter(event=>planMatchesSource(event,wallSource)):events;
+  const data=collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped||wallSource?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar,wallChronological(range,day,Boolean(wallSource))?"start":"activity");
   const bounds=dateWindow(clock,range,zone);
   const fmt=new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",timeZone:zone});
   const newCount=since?data.filter(e=>Date.parse(e.published_at)>since).length:0;
@@ -107,7 +112,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now,person=n
     selectLayers(active?[...current,id]:current.filter(v=>v!==id));
   }
   const empty=<div className="card space-y-3 text-sm text-ink-muted">
-    <p>{person?`${person.name} no tiene planes para estas fechas.`:!layers.length&&calendar?"Activá una agenda para ver sus planes.":mine?"No tenés guardados para estas fechas. Tocá el corazón en un plan para encontrarlo acá.":going?"Cuando marques «Voy», vas a encontrar tus planes confirmados acá.":"No encontramos planes para estas fechas."}</p>
+    <p>{person||wallSource?`${(person??wallSource)!.name} no tiene planes para estas fechas.`:!layers.length&&calendar?"Activá una agenda para ver sus planes.":mine?"No tenés guardados para estas fechas. Tocá el corazón en un plan para encontrarlo acá.":going?"Cuando marques «Voy», vas a encontrar tus planes confirmados acá.":"No encontramos planes para estas fechas."}</p>
     <div className="flex flex-wrap gap-2">
       {calendar&&<Link href="/" className="btn-primary">Ver lo último</Link>}
       {range!=="todo"&&<Link className="btn-secondary" href={url({rango:range==="semana"?"proxima":"todo",fecha:null})}>
@@ -183,11 +188,37 @@ export function SocialBoard({events,audience,calendar=false,changes,now,person=n
         <Link key={k} scroll={false} className={`pill shrink-0 ${range===k&&!day?"bg-accent-soft pill-active":""}`}
           href={url({rango:k,fecha:null})} onClick={()=>track("muro","filtro","rango",{valor:k})}>{ranges[k]}</Link>)}
     </nav>
+    {audience.id&&(audience.people.length||audience.places?.length||audience.groups.length)?<div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filtrar por agenda">
+      {audience.people.length||audience.places?.length?<select aria-label="Personas y lugares" className="pill max-w-52 bg-canvas"
+        value={wallPerson?`persona:${wallPerson.slug}`:wallPlace?`lugar:${wallPlace.slug}`:""}
+        onChange={e=>{
+          const value=e.target.value;
+          const [kind,slug]=value.split(":");
+          track("muro","filtro",kind==="lugar"?"lugar":"persona",{valor:value?"aislar":"todas"});
+          router.replace(url({persona:kind==="persona"?slug??null:null,lugar:kind==="lugar"?slug??null:null,grupo:null}),{scroll:false});
+        }}>
+        <option value="">Personas y lugares</option>
+        {audience.people.length?<optgroup label="Personas">{audience.people.map(item=><option key={item.id} value={`persona:${item.slug}`}>{item.name}</option>)}</optgroup>:null}
+        {audience.places?.length?<optgroup label="Lugares">{audience.places.map(item=><option key={item.id} value={`lugar:${item.slug}`}>{item.name}</option>)}</optgroup>:null}
+      </select>:null}
+      {audience.groups.length?<select aria-label="Agendas compartidas" className="pill max-w-52 bg-canvas"
+        value={wallGroup?.id??""}
+        onChange={e=>{
+          const id=e.target.value;
+          track("muro","filtro","grupo",{valor:id?"aislar":"todas"});
+          router.replace(url({grupo:id||null,persona:null,lugar:null}),{scroll:false});
+        }}>
+        <option value="">Agendas compartidas</option>
+        {audience.groups.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>:null}
+      {wallSource?<button type="button" className="text-sm text-accent" onClick={()=>{track("muro","filtro","persona",{valor:"todas"});router.replace(url({persona:null,lugar:null,grupo:null}),{scroll:false})}}>Ver todo</button>:null}
+    </div>:null}
+    {wallSource?<p className="mb-3 text-sm text-ink-muted">Solo {wallSource.name}</p>:null}
     {day&&<p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
       Planes del {new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:zone}).format(new Date(`${day}T12:00:00`))}
       <Link className="text-accent underline" href={url({fecha:null})}>Ver todos</Link>
     </p>}
-    <Link className="mb-5 inline-flex items-center gap-2 text-sm text-accent" href={url({desde:"muro"},"/mi-agenda")}
+    <Link className="mb-5 inline-flex items-center gap-2 text-sm text-accent" href={url({desde:"muro",lugar:null},"/mi-agenda")}
       onClick={()=>track("muro","ver","calendario")}>
       <CalendarDays size={16}/>Ver en calendario</Link></>}
     {calendar&&day&&<p className="mt-3 text-xs text-ink-muted">Planes del {new Intl.DateTimeFormat("es-AR",{weekday:"long",day:"numeric",month:"long",timeZone:zone}).format(new Date(`${day}T12:00:00`))}</p>}
