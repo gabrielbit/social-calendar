@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CalendarPlus, ChevronRight, Users, X } from "lucide-react";
 import { FollowButton } from "@/components/agenda/FollowButton";
 import { createClient } from "@/lib/supabase/client";
+import { editGroupPlans } from "@/lib/group-plans";
 import type { PlanGroup as Group } from "@/lib/social";
 import { groupSelection, type GroupSelection } from "./group-selection";
 import { track, type AnalyticsOrigin } from "@/lib/analytics";
@@ -166,10 +167,9 @@ function Destinations({ groups, contributions, occurrenceId, userId, recurring =
       return;
     }
     action.run(async () => {
-      const { error } = await createClient().rpc("edit_group_plans", {
-        p_occurrence_id: occurrenceId, p_add: add, p_remove: remove, p_scope: scope,
+      await editGroupPlans(createClient(), {
+        occurrenceId, add, remove, scope,
       });
-      if (error) throw error;
       track(origen, "sumar", "grupo", { ocurrencia: occurrenceId, valor: scope, altas: add.length, bajas: remove.length });
       setEdits({});
       setAskingScope(false);

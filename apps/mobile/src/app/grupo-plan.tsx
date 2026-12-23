@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { Button, ErrorText, Muted, Pill } from "@/components/ui";
+import { editGroupPlans } from "@/lib/group-plans";
 import { getSupabase } from "@/lib/supabase";
 import { colors } from "@/lib/theme";
 import { usePlans } from "@/state/plans";
@@ -25,14 +26,15 @@ export default function GroupPlanScreen() {
     const current = new Set(plan.contributions.map((item) => item.group_id));
     const add = selected.filter((groupId) => !current.has(groupId));
     const remove = [...current].filter((groupId) => !selected.includes(groupId));
-    const { error: saveError } = await getSupabase().rpc("edit_group_plans", {
-      p_occurrence_id: plan.occurrence_id,
-      p_add: add,
-      p_remove: remove,
-      p_scope: plan.rrule ? scope : "occurrence",
-    });
-    if (saveError) {
-      setError(saveError.message);
+    try {
+      await editGroupPlans(getSupabase(), {
+        occurrenceId: plan.occurrence_id,
+        add,
+        remove,
+        scope: plan.rrule ? scope : "occurrence",
+      });
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "No se pudo completar la acción. Volvé a intentar.");
       return;
     }
     await reload();
