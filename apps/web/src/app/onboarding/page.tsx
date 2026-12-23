@@ -13,6 +13,10 @@ import { track } from "@/lib/analytics";
 
 type Identity = { id: string; displayName: string; slug: string };
 type Follow = { actor: Identity; target: string; name: string; isPrivate: boolean };
+type Confirm =
+  | { kind: "going"; target: string; title: string; connected: boolean; overlap: boolean; already: boolean }
+  | { kind: "repost"; target: string; title: string; actor: Identity }
+  | { kind: "venue"; target: string; name: string };
 
 function publicDisplayName(user: { user_metadata?: Record<string, unknown> }, fallback: string) {
   const meta = user.user_metadata ?? {};
@@ -59,6 +63,7 @@ function CompleteAccess() {
   const router = useRouter();
   const { next, flow } = loginContext(useSearchParams());
   const [follow, setFollow] = useState<Follow | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const resumeAfterIdentity = useRef<Identity | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,11 +88,12 @@ function CompleteAccess() {
       await clientApiPost("/profiles/me/avatar/google", {}).catch(() => undefined);
       if (!active) return;
       profileReady.current = true;
-      if (isAutoProfileSlug(actor.slug) && !resumeAfterIdentity.current) {
+      const pending = pendingLogin(context);
+      const privateAction = pending?.intent === "save" || pending?.intent === "going";
+      if (isAutoProfileSlug(actor.slug) && !resumeAfterIdentity.current && !privateAction) {
         setIdentity(actor);
         return;
       }
-      const pending = pendingLogin(context);
       scroll.current = pending?.scroll ?? 0;
       if (pending?.intent === "follow") {
         const { data, error } = await supabase.from("profiles_public")
@@ -98,6 +104,49 @@ function CompleteAccess() {
           return;
         }
         setFollow({ actor, target: pending.target, name: data.display_name, isPrivate: data.is_private });
+        return;
+      }
+      if (pending?.intent === "going" || pending?.intent === "repost") {
+        const { data, error } = await supabase.from("social_dates")
+          .select("title, occurrence_id")
+          .eq("occurrence_id", pending.target)
+          .maybeSingle();
+        if (!active) return;
+        if (error || !data) {
+          setError("Ese plan ya no está disponible. Volvé para ver las opciones.");
+          return;
+        }
+        if (pending.intent === "going") {
+          const [{ data: state }, { data: connections }] = await Promise.all([
+            supabase.rpc("my_plan_context", { ids: [pending.target] }),
+            supabase.from("calendar_connections").select("status").eq("user_id", user.id).eq("status", "active"),
+          ]);
+          if (!active) return;
+          const current = Array.isArray(state) ? state[0] : null;
+          setConfirm({
+            kind: "going",
+            target: pending.target,
+            title: data.title,
+            connected: Boolean(connections?.length),
+            overlap: Boolean(current?.overlap),
+            already: Boolean(current?.going),
+          });
+          return;
+        }
+        setConfirm({ kind: "repost", target: pending.target, title: data.title, actor });
+        return;
+      }
+      if (pending?.intent === "venue") {
+        const { data, error } = await supabase.from("venues")
+          .select("name, slug, kind")
+          .eq("slug", pending.target)
+          .maybeSingle();
+        if (!active) return;
+        if (error || !data || data.kind !== "place") {
+          setError("No se puede seguir este lugar. Volvé para ver las opciones disponibles.");
+          return;
+        }
+        setConfirm({ kind: "venue", target: pending.target, name: data.name });
         return;
       }
 
@@ -151,6 +200,42 @@ function CompleteAccess() {
     }
   }
 
+  async function confirmAction() {
+    if (!confirm || busy) return;
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      const action = user ? await consumeLogin({ next, flow }, user.id) : null;
+      if (!action || action.intent !== confirm.kind || action.target !== confirm.target) {
+        setError("El acceso cambió o venció. Volvé para confirmar de nuevo.");
+        return;
+      }
+      if (confirm.kind === "going") {
+        if (!confirm.already) {
+          const { error } = await supabase.rpc("set_plan_state", { p_id: action.target, p_action: "going" });
+          if (error) throw error;
+        }
+        track("acceso", "completar", "voy", { ocurrencia: action.target });
+        returnToPage(router, completedPath(next, "going", action.target), scroll.current);
+        return;
+      }
+      if (confirm.kind === "repost") {
+        const { error } = await supabase.rpc("set_plan_state", { p_id: action.target, p_action: "repost", p_note: "" });
+        if (error) throw error;
+        track("acceso", "completar", "repost", { ocurrencia: action.target });
+        returnToPage(router, completedPath(next, "repost", action.target), scroll.current);
+        return;
+      }
+      const result = await clientApiPost<{ following: boolean }>(`/venues/${action.target}/follow`, {});
+      if (!result.following) throw new Error("Sin confirmar");
+      track("acceso", "completar", "lugar");
+      returnToPage(router, completedPath(next, "venue", action.target), scroll.current);
+    } catch {
+      setError("No pudimos confirmar la acción. Volvé para revisar el estado.");
+    }
+  }
+
   if (!error && identity) {
     return (
       <div className="text-left">
@@ -167,7 +252,7 @@ function CompleteAccess() {
       </div>
     );
   }
-  if (!error && !follow) return <p role="status">Preparando tu cuenta…</p>;
+  if (!error && !follow && !confirm) return <p role="status">Preparando tu cuenta…</p>;
   return (
     <>
       {error ? (
@@ -180,7 +265,7 @@ function CompleteAccess() {
             }}>Reintentar</button>
           )}
         </>
-      ) : follow && (
+      ) : follow ? (
         <>
           <h1 className="page-title break-words">
             {follow.isPrivate ? "¿Solicitar seguir" : "¿Seguir"} a {follow.name}?
@@ -193,7 +278,41 @@ function CompleteAccess() {
             {busy ? "Confirmando…" : follow.isPrivate ? "Enviar solicitud" : "Seguir"}
           </button>
         </>
-      )}
+      ) : confirm?.kind === "going" ? (
+        <>
+          <h1 className="page-title break-words">
+            {confirm.already ? "Ya marcaste que vas" : `¿Vas a ir a ${confirm.title}?`}
+          </h1>
+          <p className="page-lede">
+            {confirm.already
+              ? "Ese plan ya está en tus confirmados."
+              : "«Voy» es privado y también lo guarda en Mi agenda."}
+            {confirm.overlap && !confirm.already ? " Coincide con otro plan confirmado." : ""}
+            {confirm.connected && !confirm.already ? " Si tenés un calendario conectado, se puede sincronizar." : ""}
+          </p>
+          <button className="btn-primary mt-6" disabled={busy} onClick={confirmAction}>
+            {busy ? "Confirmando…" : confirm.already ? "Volver al plan" : "Marcar que voy"}
+          </button>
+        </>
+      ) : confirm?.kind === "repost" ? (
+        <>
+          <h1 className="page-title break-words">¿Recomendar {confirm.title}?</h1>
+          <p className="page-lede break-words">
+            Vas a compartirlo en tu perfil como <strong>{confirm.actor.displayName}</strong> (@{confirm.actor.slug}).
+          </p>
+          <button className="btn-primary mt-6" disabled={busy} onClick={confirmAction}>
+            {busy ? "Confirmando…" : "Repostear"}
+          </button>
+        </>
+      ) : confirm?.kind === "venue" ? (
+        <>
+          <h1 className="page-title break-words">¿Seguir {confirm.name}?</h1>
+          <p className="page-lede">Los planes de este lugar van a aparecer entre lo que seguís.</p>
+          <button className="btn-primary mt-6" disabled={busy} onClick={confirmAction}>
+            {busy ? "Confirmando…" : "Seguir lugar"}
+          </button>
+        </>
+      ) : null}
       <div className="mt-5">
         <button className="text-sm text-ink-muted" disabled={busy && !error} onClick={() => {
           cancelLogin({ next, flow });

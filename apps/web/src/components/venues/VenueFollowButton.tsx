@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { clientApiDelete, clientApiPost } from "@/lib/api-client";
+import { socialLoginUrl } from "@/lib/social-login";
 import { track } from "@/lib/analytics";
 
 type VenueFollowButtonProps = {
@@ -26,7 +27,7 @@ export function VenueFollowButton({
   async function toggle() {
     if (!loggedIn) {
       track("lugar", "pedir", "acceso", { valor: "seguir" });
-      router.push(`/auth/login?next=/l/${slug}`);
+      router.push(socialLoginUrl("venue", slug, slug));
       return;
     }
     setBusy(true);

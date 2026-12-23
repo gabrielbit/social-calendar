@@ -50,14 +50,14 @@ export function ConstellationLanding({ graph }: { graph: LivingGraph }) {
         ))}
       </ul>
       <div className="mt-8 flex flex-wrap items-center gap-2">
-        <TrackLink href="/auth/signup" origen="inicio" accion="crear" objeto="cuenta" className="btn-primary">
-          Crear cuenta
+        <TrackLink href="/" origen="inicio" accion="abrir" objeto="muro" className="btn-primary">
+          Ver planes
         </TrackLink>
-        <TrackLink href="/auth/login" origen="inicio" accion="abrir" objeto="acceso" className="btn-secondary">
+        <TrackLink href="/auth/login?next=/como-funciona" origen="inicio" accion="abrir" objeto="acceso" className="btn-secondary">
           Entrar
         </TrackLink>
-        <TrackLink href="/?muro=1" origen="inicio" accion="abrir" objeto="muro" className="px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink">
-          o mirá lo último →
+        <TrackLink href="/auth/signup?next=/como-funciona" origen="inicio" accion="crear" objeto="cuenta" className="px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink">
+          o creá tu cuenta
         </TrackLink>
       </div>
     </LivingConstellation>

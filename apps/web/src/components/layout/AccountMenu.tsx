@@ -42,7 +42,7 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
     track("cuenta", "cerrar", "sesion");
     const supabase = createClient();
     await supabase.auth.signOut();
-    window.location.href = "/auth/login";
+    window.location.href = "/";
   }
 
   async function shareProfile() {

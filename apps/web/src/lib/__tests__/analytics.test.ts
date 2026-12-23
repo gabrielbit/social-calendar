@@ -28,9 +28,11 @@ test("el nombre indica origen, acción y objeto", () => {
 });
 
 test("la ruta se clasifica por superficie", () => {
-  assert.equal(origenDesdeUbicacion("/", "", false), "inicio");
+  assert.equal(origenDesdeUbicacion("/", "", false), "muro");
+  assert.equal(origenDesdeUbicacion("/", "rango=hoy", false), "muro");
   assert.equal(origenDesdeUbicacion("/", "muro=1", false), "muro");
   assert.equal(origenDesdeUbicacion("/", "", true), "muro");
+  assert.equal(origenDesdeUbicacion("/como-funciona", "", false), "inicio");
   assert.equal(origenDesdeUbicacion("/mi-agenda", "vista=mes", true), "calendario");
   assert.equal(origenDesdeUbicacion("/e/abc", "", false), "ficha");
   assert.equal(origenDesdeUbicacion("/a/ana/e/abc", "", false), "ficha");

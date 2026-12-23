@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { TrackLink } from "@/components/analytics/TrackLink";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { SignInLink } from "@/components/layout/SignInLink";
 import { profileMediaUrl } from "@/lib/profile-media";
 
 function googleAvatarUrl(user: {
@@ -28,7 +28,7 @@ export async function Nav() {
     user?.email ||
     "Cuenta";
 
-  let profile = "/auth/login";
+  let profile = "/";
   let avatarUrl = user ? googleAvatarUrl(user) : null;
   if (user) {
     const { data } = await supabase
@@ -55,16 +55,14 @@ export async function Nav() {
 
         <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:gap-2">
           <Suspense>
-            <NavLinks profile={profile} wallOnHome={Boolean(user)} />
+            <NavLinks profile={profile} signedIn={Boolean(user)} />
           </Suspense>
           {user ? (
-            <>
-              <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} />
-            </>
+            <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} />
           ) : (
-            <TrackLink href="/auth/login" origen="nav" accion="abrir" objeto="acceso" className="btn-secondary px-3 py-1.5 text-sm">
-              Entrar
-            </TrackLink>
+            <Suspense>
+              <SignInLink />
+            </Suspense>
           )}
         </div>
       </Container>

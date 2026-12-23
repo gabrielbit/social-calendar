@@ -68,7 +68,7 @@ type HomeCalendarProps = {
   personal: HomePersonalEvent[];
   birthdays: NetworkBirthday[];
   googleConnected: boolean;
-  userId: string;
+  userId: string | null;
   initialMode?: CalMode;
   initialDay?: string;
   basePath?: string;
@@ -155,9 +155,10 @@ export function HomeCalendar({
   const [openOccurrenceId, setOpenOccurrenceId] = useState<string | null>(null);
   const [layers, setLayers] = useState<string[]>(() => [...defaultLayers, ...calendarExtraLayers]);
   const [location, setLocation] = useState("");
-  const layersKey = socialLayersKey(userId);
-  const extrasKey = calendarExtrasKey(userId);
-  const locationKey = zonePreferenceKey(userId);
+  const guest = !userId || userId === "guest";
+  const layersKey = socialLayersKey(guest ? null : userId);
+  const extrasKey = guest || !userId ? "" : calendarExtrasKey(userId);
+  const locationKey = zonePreferenceKey(guest ? null : userId);
   const groupIds = groups.map((group) => group.id).join(",");
   const scoped = Boolean(person);
 
@@ -175,13 +176,13 @@ export function HomeCalendar({
     const search = new URLSearchParams(window.location.search);
     const id = search.get("e");
     if (id) setOpenOccurrenceId(id);
-    if (scoped) {
+    if (scoped || guest) {
       setLayers([]);
-      setLocation("");
+      setLocation(search.get("zone")?.trim().slice(0, 120) ?? "");
       return;
     }
     const preferred = readStringArray(layersKey) ?? defaultLayers;
-    const savedExtras = readStringArray(extrasKey);
+    const savedExtras = extrasKey ? readStringArray(extrasKey) : null;
     const extras = savedExtras
       ? calendarExtraLayers.filter((key) => savedExtras.includes(key))
       : [...calendarExtraLayers];
@@ -195,12 +196,13 @@ export function HomeCalendar({
     });
     setLayers([...social, ...extras]);
     try {
-      const place = localStorage.getItem(locationKey) ?? localStorage.getItem("agenda:zone:guest") ?? "";
+      const fromUrl = search.get("zone")?.trim().slice(0, 120) ?? "";
+      const place = fromUrl || localStorage.getItem(locationKey) || localStorage.getItem("agenda:zone:guest") || "";
       setLocation(place);
     } catch {
       /* Zone preference is optional. */
     }
-  }, [layersKey, extrasKey, locationKey, groupIds, scoped]);
+  }, [layersKey, extrasKey, locationKey, groupIds, scoped, guest]);
 
   const weekStart = useMemo(() => startOfWeekMonday(cursor), [cursor]);
   const monthStart = useMemo(() => startOfMonthZoned(cursor), [cursor]);
@@ -208,14 +210,14 @@ export function HomeCalendar({
 
   const visibleEvents = useMemo(
     () =>
-      (scoped
-        ? events
+      (scoped || guest
+        ? events.filter((event) => planMatchesLocation(event, location))
         : events.filter((event) => inLayer(event, layers) && planMatchesLocation(event, location, layers))
       ).map((event) => toTile(event, followIds)),
-    [events, layers, location, scoped, followIds],
+    [events, layers, location, scoped, guest, followIds],
   );
-  const showPersonal = !scoped && layers.includes("personal");
-  const showBirthdays = !scoped && layers.includes("fechas");
+  const showPersonal = !scoped && !guest && layers.includes("personal");
+  const showBirthdays = !scoped && !guest && layers.includes("fechas");
   const visiblePersonal = useMemo(() => (showPersonal ? personal : []), [showPersonal, personal]);
   const visibleBirthdays = useMemo(() => (showBirthdays ? birthdays : []), [showBirthdays, birthdays]);
 
@@ -252,10 +254,11 @@ export function HomeCalendar({
   function vistaHref(vista: "lista" | "semana" | "mes") {
     const query = new URLSearchParams(params.toString());
     query.set("vista", vista);
-    if (!scoped) {
+    if (!scoped && !guest) {
       const social = layers.filter((value) => !isCalendarExtra(value));
       query.set("capas", social.join(","));
     }
+    if (guest) query.delete("capas");
     query.delete("grupo");
     query.delete("solo");
     query.delete("desde");
@@ -314,6 +317,10 @@ export function HomeCalendar({
             </Link>
           ) : null}
         </div>
+      ) : params.has("desde") ? (
+        <Link href={wallReturnHref(params)} className="mb-2 block px-0.5 text-sm text-accent">
+          Volver a lo último
+        </Link>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 px-0.5 pb-2">
         <div className="flex items-center gap-1">
@@ -336,7 +343,7 @@ export function HomeCalendar({
               <GoogleCalendarIcon className="size-3.5" />
               Conectado
             </span>
-          ) : !scoped ? (
+          ) : !scoped && !guest ? (
             <Link
               href="/settings"
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink"
@@ -359,7 +366,7 @@ export function HomeCalendar({
         </div>
       </div>
 
-      {!scoped ? <div className="flex flex-wrap items-center gap-1.5 px-0.5 pb-2">
+      {!scoped && !guest ? <div className="flex flex-wrap items-center gap-1.5 px-0.5 pb-2">
         {layerOptions.map(({ key, label: layerLabel, icon: Icon }) => {
           const on = layers.includes(key);
           return (
@@ -501,7 +508,7 @@ export function HomeCalendar({
                       dayKey={day.key}
                       label={`${day.weekdayShort} ${day.num}`}
                       fill={empty}
-                      allowCreate={!scoped || person?.id === userId}
+                      allowCreate={!guest && (!scoped || person?.id === userId)}
                     />
                   ) : null}
                 </div>
@@ -568,6 +575,15 @@ export function HomeCalendar({
     ) : null}
     </>
   );
+}
+
+function wallReturnHref(params: URLSearchParams) {
+  const query = new URLSearchParams();
+  for (const key of ["rango", "fecha", "zone"]) {
+    const value = params.get(key);
+    if (value) query.set(key, value);
+  }
+  return query.size ? `/?${query}` : "/";
 }
 
 function ModeButton({
