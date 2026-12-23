@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      - name: Build domain
+        run: pnpm --filter @agenda/domain build
+
       - name: Typecheck
         run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile --filter @agenda/web typecheck
 
