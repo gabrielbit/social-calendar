@@ -8,6 +8,7 @@ import {
 } from "@agenda/domain";
 import { randomUUID } from "node:crypto";
 import { env } from "../config.js";
+import { missingVenueSchema } from "../lib/schema-compat.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import {
   isVenueOwner,
@@ -59,6 +60,13 @@ function assertOwnMedia(userId: string, url: string | null | undefined, label: s
   }
 }
 
+async function hasVenuePlacesSchema(): Promise<boolean> {
+  const { error } = await createServiceClient().from("venues").select("kind").limit(1);
+  if (!error) return true;
+  if (missingVenueSchema(error)) return false;
+  throw new Error(error.message);
+}
+
 async function venueById(id: string): Promise<VenueRow | null> {
   const { data, error } = await createServiceClient()
     .from("venues")
@@ -76,7 +84,11 @@ async function loadVenueByRef(ref: string): Promise<VenueRow | null> {
     ? db.from("venues").select("*").eq("id", ref)
     : db.from("venues").select("*").eq("slug", ref);
   const { data, error } = await query.maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Production may still be on the pre-places schema, which has no slug.
+    if (!UUID_RE.test(ref) && missingVenueSchema(error)) return null;
+    throw new Error(error.message);
+  }
   return (data as VenueRow | null) ?? null;
 }
 
@@ -94,7 +106,10 @@ async function followersCount(venueId: string): Promise<number> {
     .from("venue_follows")
     .select("follower_id", { head: true, count: "exact" })
     .eq("venue_id", venueId);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (missingVenueSchema(error)) return 0;
+    throw new Error(error.message);
+  }
   return count ?? 0;
 }
 
@@ -134,6 +149,9 @@ export async function createVenue(
   input: CreateVenueInput,
 ): Promise<{ venue: VenueDto; created: boolean }> {
   const parsed = CreateVenueSchema.parse(input);
+  if (!(await hasVenuePlacesSchema())) {
+    return createLegacyVenue(userId, parsed);
+  }
   const isPlace = parsed.kind === "place";
 
   if (!isPlace && parsed.slug) {
@@ -193,11 +211,97 @@ export async function createVenue(
   if (error?.code === "23505") {
     throw httpError(409, "Ese lugar o su enlace ya existe");
   }
+  if (error && missingVenueSchema(error)) {
+    return createLegacyVenue(userId, parsed);
+  }
   if (error || !data) {
     throw new Error(error?.message ?? "No se pudo crear el lugar");
   }
 
   return { venue: toVenueDto(data as VenueRow, { viewerId: userId }), created: true };
+}
+
+async function createLegacyVenue(
+  userId: string,
+  parsed: CreateVenueInput,
+): Promise<{ venue: VenueDto; created: boolean }> {
+  const { data, error } = await createServiceClient()
+    .from("venues")
+    .insert({
+      name: parsed.name,
+      address: parsed.address ?? null,
+      city: parsed.city ?? null,
+      zone: parsed.zone ?? null,
+      country: parsed.country ?? null,
+      created_by: userId,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message ?? "No se pudo crear el lugar");
+  }
+  return { venue: toVenueDto(data as VenueRow, { viewerId: userId }), created: true };
+}
+
+/** Reuse or store a private address. Falls back when production has not applied the places migration. */
+export async function findOrCreateAddressVenue(userId: string, locationLabel: string): Promise<string> {
+  const db = createServiceClient();
+  const label = locationLabel.trim();
+  const name = label.split(",")[0]?.trim() || label;
+
+  const modern = await db
+    .from("venues")
+    .select("id")
+    .eq("kind", "address")
+    .eq("created_by", userId)
+    .eq("address", label)
+    .limit(1)
+    .maybeSingle();
+
+  if (modern.error && !missingVenueSchema(modern.error)) {
+    throw new Error(modern.error.message);
+  }
+  if (modern.data?.id) return modern.data.id as string;
+
+  if (modern.error && missingVenueSchema(modern.error)) {
+    return findOrCreateLegacyAddress(userId, name, label);
+  }
+
+  const inserted = await db
+    .from("venues")
+    .insert({ name, address: label, kind: "address", created_by: userId, owner_id: userId })
+    .select("id")
+    .single();
+  if (inserted.error && missingVenueSchema(inserted.error)) {
+    return findOrCreateLegacyAddress(userId, name, label);
+  }
+  if (inserted.error || !inserted.data) {
+    throw new Error(inserted.error?.message ?? "No se pudo guardar el lugar");
+  }
+  return inserted.data.id as string;
+}
+
+async function findOrCreateLegacyAddress(userId: string, name: string, label: string): Promise<string> {
+  const db = createServiceClient();
+  const existing = await db
+    .from("venues")
+    .select("id")
+    .eq("created_by", userId)
+    .eq("address", label)
+    .limit(1)
+    .maybeSingle();
+  if (existing.error) throw new Error(existing.error.message);
+  if (existing.data?.id) return existing.data.id as string;
+
+  const inserted = await db
+    .from("venues")
+    .insert({ name, address: label, created_by: userId })
+    .select("id")
+    .single();
+  if (inserted.error || !inserted.data) {
+    throw new Error(inserted.error?.message ?? "No se pudo guardar el lugar");
+  }
+  return inserted.data.id as string;
 }
 
 export async function updateVenue(
@@ -310,7 +414,8 @@ export async function searchVenues(
   viewerId: string | null | undefined,
   opts: VenueSearchOptions,
 ): Promise<VenueDto[]> {
-  if (opts.googlePlaceId) {
+  const placesReady = await hasVenuePlacesSchema();
+  if (placesReady && opts.googlePlaceId) {
     const existing = await placeByGoogleId(opts.googlePlaceId);
     if (existing) return [toVenueDto(existing, { viewerId })];
   }
@@ -322,22 +427,26 @@ export async function searchVenues(
   const db = createServiceClient();
   const byId = new Map<string, VenueRow>();
 
-  async function collect(query: PromiseLike<{ data: unknown; error: { message: string } | null }>) {
+  async function collect(query: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>) {
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    if (error) {
+      throw Object.assign(new Error(error.message), { code: error.code });
+    }
     for (const row of (data ?? []) as VenueRow[]) byId.set(row.id, row);
   }
 
-  await collect(
-    db.from("venues").select("*").eq("kind", "place").ilike("name", pattern).order("name").limit(12),
-  );
-  await collect(
-    db.from("venues").select("*").eq("kind", "place").ilike("slug", pattern).order("name").limit(12),
-  );
-  for (const column of ["address", "city", "zone"] as const) {
+  if (placesReady) {
     await collect(
-      db.from("venues").select("*").eq("kind", "place").ilike(column, pattern).order("name").limit(12),
+      db.from("venues").select("*").eq("kind", "place").ilike("name", pattern).order("name").limit(12),
     );
+    await collect(
+      db.from("venues").select("*").eq("kind", "place").ilike("slug", pattern).order("name").limit(12),
+    );
+    for (const column of ["address", "city", "zone"] as const) {
+      await collect(
+        db.from("venues").select("*").eq("kind", "place").ilike(column, pattern).order("name").limit(12),
+      );
+    }
   }
   if (viewerId) {
     await collect(
