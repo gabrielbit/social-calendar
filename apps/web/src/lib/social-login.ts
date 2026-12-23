@@ -11,6 +11,9 @@ import {
 
 const PENDING = "agenda:pending-login";
 const LIFETIME = 60 * 60 * 1000;
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
+
+export type LoginIntent = "save" | "follow" | "going" | "repost" | "venue" | "return";
 
 type PendingLogin = {
   flow: string;
@@ -18,12 +21,51 @@ type PendingLogin = {
   scroll: number;
   label?: string;
   expires: number;
-} & ({ intent: "save" | "follow"; target: string } | { intent: "return" });
+} & (
+  | { intent: "save" | "follow" | "going" | "repost"; target: string }
+  | { intent: "venue"; target: string }
+  | { intent: "return" }
+);
+
+function pendingKey(flow: string) {
+  return `${PENDING}:${flow}`;
+}
+
+function readPending(flow: string): PendingLogin | null {
+  try {
+    const scoped = localStorage.getItem(pendingKey(flow));
+    if (scoped) return JSON.parse(scoped) as PendingLogin;
+    const legacy = JSON.parse(localStorage.getItem(PENDING) ?? "null") as PendingLogin | null;
+    return legacy?.flow === flow ? legacy : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePending(pending: PendingLogin) {
+  localStorage.setItem(pendingKey(pending.flow), JSON.stringify(pending));
+}
+
+function clearPending(flow: string) {
+  localStorage.removeItem(pendingKey(flow));
+  try {
+    const legacy = JSON.parse(localStorage.getItem(PENDING) ?? "null") as PendingLogin | null;
+    if (legacy?.flow === flow) localStorage.removeItem(PENDING);
+  } catch {
+    localStorage.removeItem(PENDING);
+  }
+}
+
+function validTarget(intent: LoginIntent, target?: string) {
+  if (!target) return false;
+  if (intent === "venue") return SLUG.test(target) && target.length <= 80;
+  return UUID.test(target);
+}
 
 // Solo el handler de la acción crea la intención. El enlace lleva una referencia
 // opaca: ni el objeto a modificar ni su nombre provienen de la URL.
 export function socialLoginUrl(
-  intent: "save" | "follow" | "return",
+  intent: LoginIntent,
   target?: string,
   label?: string,
 ): string {
@@ -37,11 +79,11 @@ export function socialLoginUrl(
       scroll: Math.max(0, Math.round(window.scrollY)),
       label: label?.trim().slice(0, 160),
       expires: Date.now() + LIFETIME,
-      ...((intent === "save" || intent === "follow") && target && UUID.test(target)
-        ? { intent, target }
+      ...(intent !== "return" && validTarget(intent, target)
+        ? { intent, target: target! }
         : { intent: "return" }),
     };
-    localStorage.setItem(PENDING, JSON.stringify(pending));
+    writePending(pending);
     return accessPath("/auth/login", pending);
   } catch {
     // Si se bloqueó el almacenamiento, volver a la ficha sin simular un guardado.
@@ -51,27 +93,27 @@ export function socialLoginUrl(
 
 export function pendingLogin({ flow, next }: LoginContext): PendingLogin | null {
   if (!flow) return null;
-  try {
-    const pending = JSON.parse(localStorage.getItem(PENDING) ?? "null") as PendingLogin | null;
-    if (!pending || pending.flow !== flow || pending.next !== next) return null;
-    if (!Number.isFinite(pending.expires) || pending.expires <= Date.now()) {
-      localStorage.removeItem(PENDING);
-      return null;
-    }
-    if (!Number.isSafeInteger(pending.scroll) || pending.scroll < 0) return null;
-    if (pending.label !== undefined && typeof pending.label !== "string") return null;
-    if (pending.intent === "return") return pending;
-    if ((pending.intent === "save" || pending.intent === "follow") && UUID.test(pending.target)) {
-      return pending;
-    }
-  } catch {
+  const pending = readPending(flow);
+  if (!pending || pending.flow !== flow || pending.next !== next) return null;
+  if (!Number.isFinite(pending.expires) || pending.expires <= Date.now()) {
+    clearPending(flow);
     return null;
   }
+  if (!Number.isSafeInteger(pending.scroll) || pending.scroll < 0) return null;
+  if (pending.label !== undefined && typeof pending.label !== "string") return null;
+  if (pending.intent === "return") return pending;
+  if (
+    (pending.intent === "save" || pending.intent === "follow" || pending.intent === "going" || pending.intent === "repost")
+    && UUID.test(pending.target)
+  ) {
+    return pending;
+  }
+  if (pending.intent === "venue" && SLUG.test(pending.target)) return pending;
   return null;
 }
 
 export function cancelLogin(context: LoginContext) {
-  if (pendingLogin(context)) localStorage.removeItem(PENDING);
+  if (context.flow && pendingLogin(context)) clearPending(context.flow);
 }
 
 // Mismo comprobante efímero que deja el callback de PKCE. No contiene tokens.
@@ -88,12 +130,12 @@ export async function consumeLogin(context: LoginContext, userId: string) {
     const pending = pendingLogin(context);
     const receipt = `${ACCESS_COOKIE}=${userId}.${context.flow}`;
     if (!pending || !document.cookie.split(/;\s*/).includes(receipt)) return null;
-    localStorage.removeItem(PENDING);
+    if (context.flow) clearPending(context.flow);
     document.cookie = `${ACCESS_COOKIE}=; Path=/onboarding; Max-Age=0; SameSite=Lax`;
     return pending;
   }
   // Dos pestañas abiertas con el mismo enlace no deben enviar la acción dos veces.
-  return navigator.locks ? navigator.locks.request(PENDING, take) : take();
+  return navigator.locks ? navigator.locks.request(`${PENDING}:${context.flow ?? "none"}`, take) : take();
 }
 
 // El router mantiene el documento. Esperar a que el contenido de destino
@@ -127,4 +169,9 @@ export function returnToPage(
     if (performance.now() < deadline) requestAnimationFrame(restore);
   }
   requestAnimationFrame(restore);
+}
+
+export function cancelDestination(next: string) {
+  if (/^\/(settings|agentes|grupos)(\/|$)/.test(next) || /\/edit$/.test(next)) return "/";
+  return next;
 }

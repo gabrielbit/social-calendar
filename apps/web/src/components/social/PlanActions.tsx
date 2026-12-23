@@ -30,9 +30,9 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false,orige
   const group=audience.groups.find(g=>plan.contributions.some(c=>c.group_id===g.id));
   const calendar=`/mi-agenda?solo=mine&fecha=${eventDayKey(plan.starts_at,plan.timezone)}`;
 
-  function login(save=false) {
-    track(origen,"pedir","acceso",{valor:save?"guardar":"accion",ocurrencia:plan.occurrence_id});
-    const href=socialLoginUrl(save?"save":"return",plan.occurrence_id,plan.title);
+  function login(intent:"save"|"going"|"repost"|"return"="return") {
+    track(origen,"pedir","acceso",{valor:intent==="save"?"guardar":intent==="going"?"voy":intent==="repost"?"repost":"accion",ocurrencia:plan.occurrence_id});
+    const href=socialLoginUrl(intent,plan.occurrence_id,plan.title);
     if(navigate) navigate(href); else router.push(href);
   }
 
@@ -60,7 +60,7 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false,orige
   }
 
   function act(action:"save"|"unsave"|"going"|"not_going"|"repost"|"unrepost", nextNote=note){
-    if(!audience.id) return login(action==="save");
+    if(!audience.id) return login(action==="save"?"save":action==="going"?"going":action==="repost"?"repost":"return");
     const removing=action==="unsave"&&going;
     if(removing&&!window.confirm(`También dejarás de marcar que vas.${audience.connected?" Se quitará de tu calendario conectado.":""} ¿Quitar de Mi agenda?`))return;
     const savingNote=action==="repost"&&editing;

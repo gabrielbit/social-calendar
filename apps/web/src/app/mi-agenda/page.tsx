@@ -5,6 +5,7 @@ import { getCalendarExtras } from "@/lib/queries";
 import { getChanges, getSocialData } from "@/lib/social-queries";
 import { readProfile, relationships } from "@/lib/profile-queries";
 import { parsePersonSlug } from "@/lib/person-agenda";
+import { parseDay, parseVista } from "@/lib/view-url";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Calendario" };
@@ -45,25 +46,27 @@ export default async function CalendarPage({ searchParams }: Props) {
     getSocialData({ includePast: true, profileId: person?.id }),
     getChanges(),
   ]);
-  if (vista === "lista" || !data.audience.id) {
+  const mode = parseVista(vista);
+  const guest = !data.audience.id;
+  if (mode === "lista" || (!mode && guest)) {
     return <SocialBoard {...data} changes={changes} now={new Date().toISOString()} calendar person={person} />;
   }
-  const extras = person ? { personal: [], birthdays: [] } : await getCalendarExtras(data.audience.id);
-  const day = fecha && /^\d{4}-\d\d-\d\d$/.test(fecha) ? fecha : undefined;
+  const extras = person || guest ? { personal: [], birthdays: [] } : await getCalendarExtras(data.audience.id!);
+  const day = parseDay(fecha);
   return (
     <HomeCalendar
-      key={`${vista ?? "semana"}-${day ?? ""}-${person?.id ?? "all"}`}
+      key={`${mode ?? "semana"}-${day ?? ""}-${person?.id ?? "all"}`}
       events={data.events}
-      groups={person ? [] : data.audience.groups}
+      groups={person || guest ? [] : data.audience.groups}
       personal={extras.personal}
       birthdays={extras.birthdays}
-      googleConnected={person ? false : data.audience.connected}
+      googleConnected={person || guest ? false : data.audience.connected}
       userId={data.audience.id}
-      initialMode={vista === "mes" ? "mes" : "semana"}
+      initialMode={mode === "mes" ? "mes" : "semana"}
       initialDay={day}
       person={person}
       followIds={data.audience.follows}
-      people={person ? [] : data.audience.people}
+      people={person || guest ? [] : data.audience.people}
     />
   );
 }

@@ -7,7 +7,7 @@ import { GoogleIcon } from "@/components/icons/GoogleIcon";
 import { Container } from "@/components/layout/Container";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { accessPath, loginContext } from "@/lib/auth-return";
-import { cancelLogin, finishPasswordLogin, pendingLogin, returnToPage } from "@/lib/social-login";
+import { cancelDestination, cancelLogin, finishPasswordLogin, pendingLogin, returnToPage } from "@/lib/social-login";
 import { createClient } from "@/lib/supabase/client";
 import { track } from "@/lib/analytics";
 
@@ -129,7 +129,10 @@ function AccessOptions({ initialMode = "email", checkEmail = false }: Props) {
   }
 
   const title = pending?.intent === "save" ? "Guardá este plan en Mi agenda"
+    : pending?.intent === "going" ? "Entrá para marcar que vas"
+    : pending?.intent === "repost" ? "Entrá para recomendar este plan"
     : pending?.intent === "follow" ? "Entrá para seguir este perfil"
+    : pending?.intent === "venue" ? "Entrá para seguir este lugar"
     : next.startsWith("/invitacion/") ? "Entrá para revisar la invitación"
     : next.startsWith("/events/new") ? "Entrá para publicar un plan"
     : "Entrá o creá tu cuenta";
@@ -147,7 +150,10 @@ function AccessOptions({ initialMode = "email", checkEmail = false }: Props) {
         <>
           <p className="page-lede">
             {pending?.intent === "save" ? "Solo vos vas a verlo en tu agenda."
+              : pending?.intent === "going" ? "«Voy» es privado. Después de entrar vas a confirmarlo."
+              : pending?.intent === "repost" ? "Antes de recomendarlo vas a ver con qué nombre lo hacés."
               : pending?.intent === "follow" ? "Antes de seguir o enviar la solicitud vas a ver con qué nombre lo hacés."
+              : pending?.intent === "venue" ? "Antes de seguir el lugar vas a confirmarlo."
               : "Podés usar la misma opción aunque sea tu primera vez."}
           </p>
           {params.get("error") === "auth" && (
@@ -225,7 +231,7 @@ function AccessOptions({ initialMode = "email", checkEmail = false }: Props) {
         <button type="button" onClick={() => {
           track("acceso", "cancelar", "acceso");
           cancelLogin(context);
-          returnToPage(router, /^\/(events|settings)(\/|$)/.test(next) ? "/" : next, pending?.scroll);
+          returnToPage(router, cancelDestination(next), pending?.scroll);
         }}>
           ← Volver sin entrar
         </button>

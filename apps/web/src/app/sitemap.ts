@@ -22,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: base, lastModified: new Date(), changeFrequency: "daily", priority: 1 },
     { url: `${base}/explorar`, lastModified: new Date(), changeFrequency: "hourly", priority: 0.9 },
+    { url: `${base}/como-funciona`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.4 },
   ];
 
   const profileRoutes: MetadataRoute.Sitemap = (profiles ?? []).map((p) => ({

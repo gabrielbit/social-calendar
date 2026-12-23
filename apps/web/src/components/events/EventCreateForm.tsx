@@ -23,6 +23,7 @@ import { VenuePickerField, type VenuePickerValue } from "@/components/events/Ven
 import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
 import { rememberedSection, safeReturnPath } from "@/lib/return-to";
 import { createAppVenue, type VenueSummary } from "@/lib/venues";
+import { socialLoginUrl } from "@/lib/social-login";
 import { clearGuestPlan, planTimes, readGuestPlan, saveGuestPlan } from "./quick-plan";
 import { RepostMatches } from "./RepostMatches";
 import { track } from "@/lib/analytics";
@@ -180,7 +181,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   }, [router]);
 
   useEffect(() => {
-    const draft = !isEdit && !defaultDate ? readGuestPlan() : null;
+    const draft = !isEdit ? readGuestPlan() : null;
     if (draft) {
       setTitle(draft.title);
       setLocationMode(draft.locationMode);
@@ -251,7 +252,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           link,
         });
         track("publicar", "pedir", "acceso");
-        window.location.assign("/auth/login?next=/events/new");
+        window.location.assign(socialLoginUrl("return", undefined, title));
         return;
       }
       const freq = freqFromForm(repeatFreq);

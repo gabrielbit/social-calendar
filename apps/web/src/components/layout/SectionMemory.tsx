@@ -20,13 +20,20 @@ export function SectionMemory() {
     if(!done)return;
     let active=true;
     async function show(){
-      if(done==="save"&&target&&UUID.test(target)){
+      if((done==="save"||done==="going")&&target&&UUID.test(target)){
         const {data}=await createClient().from("plan_saves").select("event_occurrences(starts_at,timezone)").eq("occurrence_id",target).maybeSingle();
         const event=Array.isArray(data?.event_occurrences)?data.event_occurrences[0]:data?.event_occurrences;
         if(!active||!event)return;
-        setToast({label:"Guardado en Mi agenda · Solo vos",href:`/mi-agenda?solo=mine&fecha=${eventDayKey(event.starts_at,event.timezone)}`});
+        setToast({
+          label:done==="going"?"Marcaste que vas · Solo vos":"Guardado en Mi agenda · Solo vos",
+          href:`/mi-agenda?solo=${done==="going"?"going":"mine"}&fecha=${eventDayKey(event.starts_at,event.timezone)}`,
+        });
       }else if(done==="follow"){
         setToast({label:params.has("pending")?"Solicitud enviada":"Ya seguís a este perfil",href:"/"});
+      }else if(done==="repost"){
+        setToast({label:"Compartido en tu perfil",href:"/"});
+      }else if(done==="venue"){
+        setToast({label:"Ahora seguís este lugar",href:"/"});
       }
       if(active)window.history.replaceState(null,"",url.pathname+url.search+url.hash);
     }

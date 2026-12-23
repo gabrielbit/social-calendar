@@ -30,7 +30,7 @@ jobs:
         run: pnpm install
 
       - name: Typecheck
-        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile typecheck
+        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile --filter @agenda/web typecheck
 
       - name: Test
-        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile test
+        run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile --filter @agenda/web test

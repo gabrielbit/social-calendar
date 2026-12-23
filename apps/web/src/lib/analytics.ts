@@ -82,11 +82,10 @@ export function origenDesdeUbicacion(
   search = "",
   loggedIn = false,
 ): AnalyticsOrigin {
-  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  if (pathname === "/") {
-    if (!loggedIn && params.get("muro") !== "1" && !params.has("fecha")) return "inicio";
-    return "muro";
-  }
+  void search;
+  void loggedIn;
+  if (pathname === "/") return "muro";
+  if (pathname.startsWith("/como-funciona")) return "inicio";
   if (pathname.startsWith("/mi-agenda")) return "calendario";
   if (pathname.startsWith("/e/") || /\/e\/[^/]+/.test(pathname)) return "ficha";
   if (pathname.startsWith("/a/")) return "perfil";

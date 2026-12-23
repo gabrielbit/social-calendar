@@ -131,4 +131,17 @@ test("los avisos mantienen el destino y distinguen la solicitud pendiente", () =
   assert.equal(completedPath(next, "save", target), next.replace("#", `&done=save&target=${target}#`));
   assert.equal(completedPath("/a/ana", "follow", target), "/a/ana?done=follow");
   assert.equal(completedPath("/a/ana", "follow", target, true), "/a/ana?done=follow&pending=1");
+  assert.equal(completedPath("/e/abc", "going", target), `/e/abc?done=going&target=${target}`);
+});
+
+test("dos pestañas no pisan la intención pendiente", () => {
+  const first = contextOf(socialLoginUrl("save", target, "Uno"));
+  const secondTarget = crypto.randomUUID();
+  const second = contextOf(socialLoginUrl("going", secondTarget, "Dos"));
+  const saved = pendingLogin(first);
+  const going = pendingLogin(second);
+  assert.equal(saved?.intent, "save");
+  assert.equal(going?.intent, "going");
+  assert.equal(saved && "target" in saved ? saved.target : null, target);
+  assert.equal(going && "target" in going ? going.target : null, secondTarget);
 });

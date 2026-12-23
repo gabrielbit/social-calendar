@@ -42,10 +42,15 @@ export function accessPath(
   return params.size ? `${path}?${params}` : path;
 }
 
-export function completedPath(next: string, action: "save" | "follow", target: string, pending = false) {
+export function completedPath(
+  next: string,
+  action: "save" | "follow" | "going" | "repost" | "venue",
+  target: string,
+  pending = false,
+) {
   const url = new URL(loginDestination(next), "https://agenda.invalid");
   url.searchParams.set("done", action);
-  if (action === "save") url.searchParams.set("target", target);
+  if (action === "save" || action === "going" || action === "repost") url.searchParams.set("target", target);
   else if (pending) url.searchParams.set("pending", "1");
   return url.pathname + url.search + url.hash;
 }

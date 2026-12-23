@@ -29,7 +29,7 @@ En GTM, un disparador de evento personalizado puede escuchar `muro-guardar-plan`
 
 | Evento | Cuándo |
 | --- | --- |
-| `inicio-ver-pagina` | Portada de quien no entró |
+| `inicio-ver-pagina` | Cómo funciona |
 | `muro-ver-pagina` | Lo último |
 | `calendario-ver-pagina` | Calendario |
 | `ficha-ver-pagina` | Detalle de un plan |
