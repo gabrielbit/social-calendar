@@ -5,7 +5,7 @@ import { useRouter,useSearchParams } from "next/navigation";
 import { useState,useEffect } from "react";
 import { CalendarDays,MapPin,Search,SlidersHorizontal,X } from "lucide-react";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
-import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,resolveSocialLayers,socialLayersKey,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,ranges,resolveSocialLayers,socialLayersKey,wallChronological,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
 import { hasSharedFilter,parseDay,parseRange,parseZone } from "@/lib/view-url";
 import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
@@ -80,7 +80,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now,person=n
   const going=layers.length===1&&layers[0]==="going";
   const scoped=Boolean(person);
   const visibleEvents=person?events.filter(event=>event.author_id===person.id||event.reposts.some(post=>post.id===person.id)):events;
-  const data=collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar);
+  const data=collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar,wallChronological(range,day)?"start":"activity");
   const bounds=dateWindow(clock,range,zone);
   const fmt=new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",timeZone:zone});
   const newCount=since?data.filter(e=>Date.parse(e.published_at)>since).length:0;

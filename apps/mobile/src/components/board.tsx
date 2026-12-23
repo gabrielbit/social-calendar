@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { PlanCard } from "@/components/plan-card";
 import { Button, ErrorText, Field, Loading, Muted, Pill, Title } from "@/components/ui";
-import { dateWindow, defaultLayers, filterPlans, collapseRecurringPlans, ranges, type PlanRange } from "@/lib/social";
+import { dateWindow, defaultLayers, filterPlans, collapseRecurringPlans, ranges, wallChronological, type PlanRange } from "@/lib/social";
 import { deviceZone, formatRangeLabel, groupByDay } from "@/lib/dates";
 import { getSupabase } from "@/lib/supabase";
 import { readJson, readText, writeJson, writeText } from "@/lib/storage";
@@ -53,6 +53,7 @@ export function Board({ calendar }: { calendar?: boolean }) {
   const filtered = collapseRecurringPlans(
     filterPlans(events, { range, now, zone, location, layers: selected }),
     Boolean(calendar),
+    wallChronological(range) ? "start" : "activity",
   );
   const bounds = dateWindow(now, range, zone);
   const mine = layers.length === 1 && layers[0] === "mine";

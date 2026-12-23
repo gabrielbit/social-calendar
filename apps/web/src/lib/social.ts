@@ -120,12 +120,67 @@ export function filterPlans(events:SocialDate[], opts:{
     if(day && nextDay ? (ends<=day || begins>=nextDay) : ends<=start || (end && begins>=end)) return false;
     // Location narrows discovery, never somebody's commitments or group layers.
     return planMatchesLocation(e, opts.location, opts.layers);
-  }).sort((a,b)=> (opts.layers ? Date.parse(a.starts_at)-Date.parse(b.starts_at) :
-    Date.parse(b.activity_at)-Date.parse(a.activity_at) || Date.parse(a.starts_at)-Date.parse(b.starts_at))
-    || a.occurrence_id.localeCompare(b.occurrence_id));
+  }).sort((a,b)=> (opts.layers || wallChronological(opts.range, opts.day) ? byStart(a,b) : byActivity(a,b)));
 }
 
-export function collapseRecurringPlans(events:SocialDate[], calendar=false) {
+export function wallChronological(range:PlanRange, day?:string) {
+  return Boolean(day) || range!=="todo";
+}
+
+function byStart(a:SocialDate,b:SocialDate) {
+  return Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.occurrence_id.localeCompare(b.occurrence_id);
+}
+
+function byActivity(a:SocialDate,b:SocialDate) {
+  return Date.parse(b.activity_at)-Date.parse(a.activity_at)||byStart(a,b);
+}
+
+function wallSource(event:SocialDate) {
+  const latest=[...event.reposts].sort((a,b)=>Date.parse(b.shared_at)-Date.parse(a.shared_at))[0];
+  if(latest && Date.parse(latest.shared_at)>=Date.parse(event.published_at)) return latest.id;
+  return event.author_id;
+}
+
+const BURST_MS=30*60*1000;
+const BURST_MIN=3;
+
+/** En Próximos, un lote de la misma fuente se lee por fecha y se intercala con otras fuentes del mismo rato. */
+export function mixPublicationBursts(events:SocialDate[]) {
+  const mixed:SocialDate[]=[];
+  for(let index=0;index<events.length;){
+    const head=Date.parse(events[index]!.activity_at);
+    let end=index+1;
+    while(end<events.length && head-Date.parse(events[end]!.activity_at)<=BURST_MS) end++;
+    const cluster=events.slice(index,end);
+    mixed.push(...spreadBurst(cluster));
+    index=end;
+  }
+  return mixed;
+}
+
+function spreadBurst(cluster:SocialDate[]) {
+  const groups=new Map<string,SocialDate[]>();
+  for(const event of cluster){
+    const key=wallSource(event);
+    const list=groups.get(key)??[];
+    list.push(event);
+    groups.set(key,list);
+  }
+  if(![...groups.values()].some(list=>list.length>=BURST_MIN)) return cluster;
+  for(const list of groups.values()) list.sort(byStart);
+  const mixed:SocialDate[]=[];
+  let pending=true;
+  while(pending){
+    pending=false;
+    for(const list of groups.values()){
+      const next=list.shift();
+      if(next){ mixed.push(next); pending=true; }
+    }
+  }
+  return mixed;
+}
+
+export function collapseRecurringPlans(events:SocialDate[], calendar=false, order:"activity"|"start"="activity") {
   if(calendar) return events;
   const groups=new Map<string,SocialDate[]>();
   for(const event of events){
@@ -133,9 +188,11 @@ export function collapseRecurringPlans(events:SocialDate[], calendar=false) {
     const list=groups.get(key);
     if(list) list.push(event); else groups.set(key,[event]);
   }
-  return [...groups.values()].map(list=>{
-    const next=[...list].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.occurrence_id.localeCompare(b.occurrence_id))[0]!;
+  const collapsed=[...groups.values()].map(list=>{
+    const next=[...list].sort(byStart)[0]!;
     const activity_at=list.reduce((latest,event)=>Date.parse(event.activity_at)>Date.parse(latest)?event.activity_at:latest,next.activity_at);
     return {...next,activity_at};
-  }).sort((a,b)=>Date.parse(b.activity_at)-Date.parse(a.activity_at)||Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.occurrence_id.localeCompare(b.occurrence_id));
+  });
+  if(order==="start") return collapsed.sort(byStart);
+  return mixPublicationBursts(collapsed.sort(byActivity));
 }
