@@ -1,4 +1,4 @@
-import { addDays, startOfMonth, startOfWeek } from "date-fns";
+import { addDays, addMonths, startOfMonth, startOfWeek } from "date-fns";
 import { format, formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { es } from "date-fns/locale";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
@@ -115,6 +115,22 @@ export function zonedDayKey(date: Date, timezone: string = DEFAULT_TIMEZONE): st
 
 export function weekDaysFrom(weekStart: Date, timezone: string = DEFAULT_TIMEZONE): Date[] {
   return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+}
+
+/** Días de la grilla mensual, conservando el instante zoned para no correr la fecha en UTC. */
+export function monthGridDays(monthStart: Date, timezone: string = DEFAULT_TIMEZONE): Date[] {
+  const gridStart = startOfWeekMonday(monthStart, timezone);
+  const monthEnd = addDays(addMonths(monthStart, 1), -1);
+  const gridEnd = addDays(startOfWeekMonday(monthEnd, timezone), 6);
+  const days: Date[] = [];
+  for (let cursor = gridStart; cursor.getTime() <= gridEnd.getTime(); cursor = addDays(cursor, 1)) {
+    days.push(cursor);
+  }
+  return days;
+}
+
+export function sameZonedMonth(date: Date, monthStart: Date, timezone: string = DEFAULT_TIMEZONE): boolean {
+  return zonedDayKey(date, timezone).slice(0, 7) === zonedDayKey(monthStart, timezone).slice(0, 7);
 }
 
 export function formatWeekLabel(weekStart: Date, timezone: string = DEFAULT_TIMEZONE): string {

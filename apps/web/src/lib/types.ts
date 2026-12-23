@@ -130,6 +130,7 @@ export type HomeCalendarEvent = ExploreResult & {
   is_free: boolean;
   site_url: string | null;
   going: boolean;
+  shared_by_name?: string | null;
 };
 
 export type HomePersonalEvent = {

@@ -10,6 +10,7 @@ import type { ExploreResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TrackLink } from "@/components/analytics/TrackLink";
 import { origenDeLista } from "@/lib/analytics";
+import { PersonChip } from "@/components/agenda/PersonChip";
 
 type EventRowProps = {
   event: ExploreResult;
@@ -50,11 +51,27 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
         <p className="mt-1 text-sm text-ink-muted">{plan.venue_slug&&plan.venue_name?<TrackLink href={`/l/${plan.venue_slug}`} origen={origen} accion="abrir" objeto="lugar" className="hover:text-accent-300">{plan.venue_name}</TrackLink>:plan.venue_name}{[plan.zone??plan.city].filter(Boolean).map(place=><span key={place as string}> · {place as string}</span>)}</p>
         {repeat&&<p className="mt-1 text-xs text-ink-muted">{repeat}{context!=="calendar"?" · próxima edición":""}</p>}
         {first?.note&&<p className="mt-2 break-words text-sm">«{first.note}»</p>}
-        <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
-          {first?<>{reshared?"También lo compartió ":"Compartido por "}<Link className="text-ink" href={`/a/${first.slug}`}>{first.name}</Link>
-            {others.slice(0,2).map(p=><Link key={p.id} href={`/a/${p.slug}`}>· {p.name}</Link>)}
-            {others.length>2&&<Link href={link}>y {others.length-2} más</Link>}</>:null}
-          <Link href={`/a/${event.author_slug}`}>{first?"· Original de ":"Publicado por "}@{event.author_slug}</Link>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+          {first ? (
+            <PersonChip
+              slug={first.slug}
+              name={first.name}
+              origen={origen}
+              prefix={reshared ? "También" : "Compartió"}
+            />
+          ) : null}
+          {others.slice(0, 2).map((person) => (
+            <PersonChip key={person.id} slug={person.slug} name={person.name} origen={origen} />
+          ))}
+          {others.length > 2 ? <Link href={link}>y {others.length - 2} más</Link> : null}
+          {!first || event.author_slug !== first.slug ? (
+            <PersonChip
+              slug={event.author_slug}
+              name={event.author_name}
+              origen={origen}
+              prefix={first ? "Original" : "Publicó"}
+            />
+          ) : null}
         </div>
         {context!=="profile"&&plan.suggested&&<div className="mt-1 flex items-center gap-2 text-xs text-ink-muted [&_button]:py-1 [&_button]:text-xs">
           Sugerido · <FollowButton profileId={first?.id??plan.author_id} agendaSlug={first?.slug??plan.author_slug}
@@ -106,10 +123,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
           </TrackLink>
         </h3>
         <p className="mt-0.5 truncate text-sm text-ink-muted">
-          via{" "}
-          <Link href={`/a/${event.author_slug}`} className="hover:text-ink">
-            @{event.author_slug}
-          </Link>
+          <PersonChip slug={event.author_slug} name={event.author_name} origen={origen} prefix="Publicó" />
         </p>
         {meta.length > 0 ? (
           <ul className="mt-2 flex flex-wrap gap-1.5">
