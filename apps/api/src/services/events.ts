@@ -13,7 +13,7 @@ import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
 import { planSchedule } from "./event-schedule.js";
-import { assertVenueAssignable } from "./venues.js";
+import { assertVenueAssignable, findOrCreateAddressVenue } from "./venues.js";
 
 export const PublisherSchema = z.object({
   id: z.string().uuid(),
@@ -55,38 +55,13 @@ function invalidContact(message: string): Error {
   return Object.assign(new Error(message), { statusCode: 400 });
 }
 
-async function findOrCreateVenue(userId: string, locationLabel: string): Promise<string> {
-  const db = createServiceClient();
-  const label = locationLabel.trim();
-  const name = label.split(",")[0]?.trim() || label;
-
-  const { data: existing } = await db
-    .from("venues")
-    .select("id")
-    .eq("kind", "address")
-    .eq("created_by", userId)
-    .eq("address", label)
-    .maybeSingle();
-  if (existing?.id) return existing.id as string;
-
-  const { data, error } = await db
-    .from("venues")
-    .insert({ name, address: label, kind: "address", created_by: userId, owner_id: userId })
-    .select("id")
-    .single();
-  if (error || !data) {
-    throw new Error(error?.message ?? "No se pudo guardar el lugar");
-  }
-  return data.id as string;
-}
-
 async function venueIdFromLabel(
   userId: string,
   locationLabel: string | null | undefined,
 ): Promise<string | null | undefined> {
   if (locationLabel === undefined) return undefined;
   if (!locationLabel || !locationLabel.trim()) return null;
-  return findOrCreateVenue(userId, locationLabel);
+  return findOrCreateAddressVenue(userId, locationLabel);
 }
 
 function requiredNormalize<T>(
