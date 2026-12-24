@@ -41,11 +41,11 @@ export function CalendarOffer({ occurrenceId }: { occurrenceId: string }) {
   return <CalendarPanel key={occurrenceId} occurrenceId={occurrenceId} />;
 }
 
-export function CalendarSettings() {
-  return <CalendarPanel />;
+export function CalendarSettings({ className = "" }: { className?: string }) {
+  return <CalendarPanel className={className} />;
 }
 
-function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
+function CalendarPanel({ occurrenceId, className = "" }: { occurrenceId?: string; className?: string }) {
   const [status, setStatus] = useState<Status>();
   const [selected, select] = useState<Provider>();
   const [email, setEmail] = useState("");
@@ -54,10 +54,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, refresh] = useState(0);
-  const enabled = process.env.NEXT_PUBLIC_CALENDAR_SYNC_ENABLED === "true";
-
   useEffect(() => {
-    if (!enabled) return;
     const url = new URL(window.location.href);
     const result = url.searchParams.get("calendar");
     if (result) {
@@ -94,7 +91,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
       window.removeEventListener("calendar-change", reload);
       window.removeEventListener("focus", reload);
     };
-  }, [enabled, occurrenceId, revision]);
+  }, [occurrenceId, revision]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -112,18 +109,42 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
     }
   }
 
-  if (!enabled || !status?.available.length) {
-    return error && !occurrenceId ? <p role="alert">{error}</p> : null;
+  if (!status) {
+    return error && !occurrenceId ? (
+      <section id={occurrenceId ? undefined : "calendario"} className={`rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+        <h2 className="text-sm font-medium text-ink">Calendario</h2>
+        <p className="mt-2" role="alert">{error}</p>
+      </section>
+    ) : null;
   }
-  const linked = status.connections.filter((item) => item.status !== "disconnected");
+  if (!status.available.length) {
+    return occurrenceId ? null : (
+      <section id="calendario" className={`rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+        <h2 className="text-sm font-medium text-ink">Calendario</h2>
+        <p className="mt-1 text-xs text-ink-muted">La conexión con Google Calendar no está disponible en este momento.</p>
+      </section>
+    );
+  }
+  const linked = (status.connections ?? []).filter((item) => item.status !== "disconnected");
   const offer = !occurrenceId || (!status.dismissed && !linked.length && status.eligible);
   const choices = offer ? status.available : linked.map((item) => item.provider);
   if (!choices.length && !notice) return null;
+  const connected = linked.some((item) => item.status === "active" || item.status === "reconnect" || item.status === "disconnecting");
 
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 text-sm">
+    <section id={occurrenceId ? undefined : "calendario"} className={`space-y-3 rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+      {!occurrenceId && (
+        <div>
+          <h2 className="text-sm font-medium text-ink">{connected ? "Calendario conectado" : "Calendario"}</h2>
+          <p className="mt-1 text-xs text-ink-muted">
+            {connected
+              ? "Tu calendario está vinculado. Podés cambiar el alta de «Voy» o desconectarlo cuando quieras."
+              : "Conectá Google Calendar u Outlook. Después elegís si, al marcar «Voy», el plan se agrega solo."}
+          </p>
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
-      {offer && (
+      {offer && occurrenceId && (
         <p>Podés conectar tu calendario y elegir si, al marcar «Voy», el plan se agrega solo.</p>
       )}
       {choices.map((provider) => {
@@ -176,17 +197,17 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                 </span>
               </label>
             )}
-            {!stopping && (manage || !account) && (
+            {!stopping && !active && (manage || !account) && (
               <button type="button" className="btn-secondary" disabled={busy} aria-expanded={expanded}
                 onClick={() => {
                   select(expanded ? undefined : provider);
                   setEmail(account?.email ?? "");
                   setSyncGoing(undefined);
                 }}>
-                {expanded ? "Cerrar" : active ? "Desconectar" : `${reconnect ? "Reconectar" : "Conectar"} ${names[provider]}`}
+                {expanded ? "Cerrar" : `${reconnect ? "Reconectar" : "Conectar"} ${names[provider]}`}
               </button>
             )}
-            {expanded && !stopping && (
+            {(expanded || (active && !occurrenceId)) && !stopping && (
               <div className="space-y-3 text-ink-muted">
                 {!active && (
                   <>
@@ -211,7 +232,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                           <label className="flex items-start gap-2">
                             <input type="radio" name={`sync-going-${provider}`} className="mt-1"
                               checked={syncGoing === false} onChange={() => setSyncGoing(false)} />
-                            <span>No. El calendario queda conectado y podés activar el alta después en Ajustes.</span>
+                            <span>No. El calendario queda conectado y podés activar el alta después en tu perfil.</span>
                           </label>
                         </fieldset>
                         {syncGoing === true && (

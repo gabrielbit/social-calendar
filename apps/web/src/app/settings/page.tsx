@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SettingsForm } from "@/components/settings/SettingsForm";
 import { McpConnections } from "@/components/settings/McpConnections";
+import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { createClient } from "@/lib/supabase/server";
@@ -54,6 +55,8 @@ export default async function SettingsPage() {
           googleConnected={calendarConn?.status === "active"}
           agentEnabled={Boolean(entitlement?.enabled)}
         />
+
+        <CalendarSettings className="mt-8" />
 
         <McpConnections />
 
