@@ -15,6 +15,7 @@ export type Audience = {
   places:FollowedPlace[];
   venueFollows:string[];
   connected:boolean;
+  syncGoing:boolean;
 };
 export type Repost = {id:string; name:string; slug:string; note:string; shared_at:string};
 export type PersonalState = {

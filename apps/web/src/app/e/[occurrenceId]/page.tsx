@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: canonical,
       type: "website",
       locale: "es_AR",
-      siteName: "Agenda Comunidad",
+      siteName: "Agenda Social",
     },
     twitter: {
       card: "summary_large_image",

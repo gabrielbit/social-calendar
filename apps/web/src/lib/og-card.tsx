@@ -173,7 +173,7 @@ export function eventOgImage(occurrence: EventShareSource, image: string | null)
           }}
         >
           <div style={{ display: "flex", color: accent, fontSize: 24 }}>
-            {occurrence.cancelled ? "Cancelado · Agenda Comunidad" : APP_NAME}
+            {occurrence.cancelled ? "Cancelado · Agenda Social" : APP_NAME}
           </div>
           <div style={{ display: "flex", marginTop: 14, fontSize: 60, fontWeight: 700, lineHeight: 1.05 }}>
             {clip(occurrence.event.title, 70)}

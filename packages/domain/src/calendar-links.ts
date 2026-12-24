@@ -53,7 +53,7 @@ export function buildIcs(event: CalendarEventPayload, uid: string): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Agenda Comunidad//ES",
+    "PRODID:-//Agenda Social//ES",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

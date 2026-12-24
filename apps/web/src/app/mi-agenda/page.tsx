@@ -29,7 +29,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   if (profile && !readable) {
     return (
       <SocialBoard
-        audience={{ id: user?.id ?? null, name: "", private: true, groups: [], follows: [], people: [], places: [], venueFollows: [], connected: false }}
+        audience={{ id: user?.id ?? null, name: "", private: true, groups: [], follows: [], people: [], places: [], venueFollows: [], connected: false, syncGoing: false }}
         events={[]}
         changes={[]}
         now={new Date().toISOString()}
@@ -53,6 +53,9 @@ export default async function CalendarPage({ searchParams }: Props) {
   }
   const extras = person || guest ? { personal: [], birthdays: [] } : await getCalendarExtras(data.audience.id!);
   const day = parseDay(fecha);
+  const ownSlug = !person && user
+    ? (await supabase.from("profiles_public").select("slug").eq("id", user.id).maybeSingle()).data?.slug
+    : null;
   return (
     <HomeCalendar
       key={`${mode ?? "semana"}-${day ?? ""}-${person?.id ?? "all"}`}
@@ -61,6 +64,7 @@ export default async function CalendarPage({ searchParams }: Props) {
       personal={extras.personal}
       birthdays={extras.birthdays}
       googleConnected={person || guest ? false : data.audience.connected}
+      profilePath={ownSlug ? `/a/${ownSlug}` : "/settings"}
       userId={data.audience.id}
       initialMode={mode === "mes" ? "mes" : "semana"}
       initialDay={day}

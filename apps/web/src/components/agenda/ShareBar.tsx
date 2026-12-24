@@ -77,7 +77,7 @@ export function ShareBar({ title, path, events = [], label = "Compartir", primar
     const body = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//Agenda Comunidad//ES",
+      "PRODID:-//Agenda Social//ES",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
       ...vevents.filter(Boolean),

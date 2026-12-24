@@ -10,6 +10,7 @@ type Connection = {
   provider: Provider;
   email: string;
   status: "active" | "disconnecting" | "disconnected" | "reconnect";
+  syncGoing: boolean;
   pending: boolean;
   manualCleanup: boolean;
   cleanupRequested: boolean;
@@ -32,6 +33,7 @@ function label(c: Connection) {
   if (c.status === "disconnected") return "Desconectado";
   if (c.status === "disconnecting") return c.cleanupRequested ? "Retiro de copias pendiente" : "Desconexión pendiente";
   if (c.status === "reconnect") return "Requiere reconexión";
+  if (!c.syncGoing) return c.pending ? "Retiro de copias pendiente" : "Conectado · sin alta automática";
   return c.pending ? "Pendiente" : "Sincronizado";
 }
 
@@ -39,22 +41,20 @@ export function CalendarOffer({ occurrenceId }: { occurrenceId: string }) {
   return <CalendarPanel key={occurrenceId} occurrenceId={occurrenceId} />;
 }
 
-export function CalendarSettings() {
-  return <CalendarPanel />;
+export function CalendarSettings({ className = "" }: { className?: string }) {
+  return <CalendarPanel className={className} />;
 }
 
-function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
+function CalendarPanel({ occurrenceId, className = "" }: { occurrenceId?: string; className?: string }) {
   const [status, setStatus] = useState<Status>();
   const [selected, select] = useState<Provider>();
   const [email, setEmail] = useState("");
+  const [syncGoing, setSyncGoing] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, refresh] = useState(0);
-  const enabled = process.env.NEXT_PUBLIC_CALENDAR_SYNC_ENABLED === "true";
-
   useEffect(() => {
-    if (!enabled) return;
     const url = new URL(window.location.href);
     const result = url.searchParams.get("calendar");
     if (result) {
@@ -91,7 +91,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
       window.removeEventListener("calendar-change", reload);
       window.removeEventListener("focus", reload);
     };
-  }, [enabled, occurrenceId, revision]);
+  }, [occurrenceId, revision]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -100,6 +100,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
     try {
       await action();
       select(undefined);
+      setSyncGoing(undefined);
       window.dispatchEvent(new Event("calendar-change"));
     } catch {
       setError("No se pudo completar la acción. Tus «Voy» no cambiaron.");
@@ -108,19 +109,43 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
     }
   }
 
-  if (!enabled || !status?.available.length) {
-    return error && !occurrenceId ? <p role="alert">{error}</p> : null;
+  if (!status) {
+    return error && !occurrenceId ? (
+      <section id={occurrenceId ? undefined : "calendario"} className={`rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+        <h2 className="text-sm font-medium text-ink">Calendario</h2>
+        <p className="mt-2" role="alert">{error}</p>
+      </section>
+    ) : null;
   }
-  const linked = status.connections.filter((item) => item.status !== "disconnected");
+  if (!status.available.length) {
+    return occurrenceId ? null : (
+      <section id="calendario" className={`rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+        <h2 className="text-sm font-medium text-ink">Calendario</h2>
+        <p className="mt-1 text-xs text-ink-muted">La conexión con Google Calendar no está disponible en este momento.</p>
+      </section>
+    );
+  }
+  const linked = (status.connections ?? []).filter((item) => item.status !== "disconnected");
   const offer = !occurrenceId || (!status.dismissed && !linked.length && status.eligible);
   const choices = offer ? status.available : linked.map((item) => item.provider);
   if (!choices.length && !notice) return null;
+  const connected = linked.some((item) => item.status === "active" || item.status === "reconnect" || item.status === "disconnecting");
 
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 text-sm">
+    <section id={occurrenceId ? undefined : "calendario"} className={`space-y-3 rounded-2xl border border-border bg-surface p-4 text-sm ${className}`.trim()}>
+      {!occurrenceId && (
+        <div>
+          <h2 className="text-sm font-medium text-ink">{connected ? "Calendario conectado" : "Calendario"}</h2>
+          <p className="mt-1 text-xs text-ink-muted">
+            {connected
+              ? "Tu calendario está vinculado. Podés cambiar el alta de «Voy» o desconectarlo cuando quieras."
+              : "Conectá Google Calendar u Outlook. Después elegís si, al marcar «Voy», el plan se agrega solo."}
+          </p>
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
-      {offer && (
-        <p>Podemos mantener actualizados los planes a los que vas. No se copiarán tus otros guardados.</p>
+      {offer && occurrenceId && (
+        <p>Podés conectar tu calendario y elegir si, al marcar «Voy», el plan se agrega solo.</p>
       )}
       {choices.map((provider) => {
         const account = status.connections.find((item) => item.provider === provider);
@@ -129,6 +154,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
         const reconnect = account?.status === "reconnect";
         const expanded = provider === selected;
         const manage = !occurrenceId || reconnect;
+        const finishingCleanup = Boolean(account?.cleanupRequested);
         const disconnect = (cleanup: boolean) => act(async () => {
           await clientApiPost(`/calendar/${provider}/disconnect`, { cleanup });
         });
@@ -142,22 +168,46 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
             )}
             {account?.manualCleanup && (
               <p className="text-xs">
-                No podemos garantizar el retiro de las copias. Revisá «Agenda Comunidad · Voy» en {names[provider]} y borrá las copias futuras manualmente.
+                No podemos garantizar el retiro de las copias. Revisá «Agenda Social · Voy» en {names[provider]} y borrá las copias futuras manualmente.
               </p>
             )}
             {account?.status === "disconnected" && provider === "microsoft" && (
-              <p className="text-xs">También podés quitar el permiso de Agenda Comunidad en Aplicaciones y servicios de tu cuenta Microsoft.</p>
+              <p className="text-xs">También podés quitar el permiso de Agenda Social en Aplicaciones y servicios de tu cuenta Microsoft.</p>
             )}
-            {!stopping && (manage || !account) && (
+            {active && !occurrenceId && (
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={account.syncGoing}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const enabledGoing = event.target.checked;
+                    void act(async () => {
+                      track("ajustes", "cambiar", "calendario", { valor: enabledGoing ? "alta" : "sin-alta" });
+                      await clientApiPost(`/calendar/${provider}/going-sync`, { enabled: enabledGoing });
+                    });
+                  }}
+                />
+                <span>
+                  Al marcar «Voy», agregar el plan automáticamente a {names[provider]}.
+                  <span className="mt-1 block text-xs text-ink-muted">
+                    Podés dejar el calendario conectado y tener esta opción apagada. Si la apagás, se retiran las copias futuras.
+                  </span>
+                </span>
+              </label>
+            )}
+            {!stopping && !active && (manage || !account) && (
               <button type="button" className="btn-secondary" disabled={busy} aria-expanded={expanded}
                 onClick={() => {
                   select(expanded ? undefined : provider);
                   setEmail(account?.email ?? "");
+                  setSyncGoing(undefined);
                 }}>
-                {expanded ? "Cerrar" : active ? "Desconectar" : `${reconnect ? "Reconectar" : "Conectar"} ${names[provider]}`}
+                {expanded ? "Cerrar" : `${reconnect ? "Reconectar" : "Conectar"} ${names[provider]}`}
               </button>
             )}
-            {expanded && !stopping && (
+            {(expanded || (active && !occurrenceId)) && !stopping && (
               <div className="space-y-3 text-ink-muted">
                 {!active && (
                   <>
@@ -166,25 +216,52 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                       <input className="input-field mt-1" inputMode="email" autoComplete="email"
                         value={email} onChange={(e) => setEmail(e.target.value)} />
                     </label>
-                    {account?.cleanupRequested ? (
+                    {finishingCleanup ? (
                       <p>Reconectá para terminar de retirar las copias y detener la sincronización.</p>
                     ) : (
-                      <p>
-                        Se enviarán {status.count} fechas futuras marcadas «Voy» y las próximas que confirmes
-                        al calendario separado «Agenda Comunidad · Voy». Incluye título, horario, zona, lugar y enlace.
-                        Quien tenga acceso a ese calendario podrá verlas.
-                      </p>
+                      <>
+                        <fieldset className="space-y-2">
+                          <legend className="text-ink">
+                            Al marcar «Voy», ¿querés que el plan se agregue automáticamente a tu calendario?
+                          </legend>
+                          <label className="flex items-start gap-2">
+                            <input type="radio" name={`sync-going-${provider}`} className="mt-1"
+                              checked={syncGoing === true} onChange={() => setSyncGoing(true)} />
+                            <span>Sí. Se copian los «Voy» futuros y los que marques después.</span>
+                          </label>
+                          <label className="flex items-start gap-2">
+                            <input type="radio" name={`sync-going-${provider}`} className="mt-1"
+                              checked={syncGoing === false} onChange={() => setSyncGoing(false)} />
+                            <span>No. El calendario queda conectado y podés activar el alta después en tu perfil.</span>
+                          </label>
+                        </fieldset>
+                        {syncGoing === true && (
+                          <p>
+                            Se enviarán {status.count} fechas futuras marcadas «Voy» y las próximas que confirmes
+                            al calendario separado «Agenda Social · Voy». Incluye título, horario, zona, lugar y enlace.
+                            Quien tenga acceso a ese calendario podrá verlas.
+                          </p>
+                        )}
+                        {syncGoing === false && (
+                          <p>No se copiará ningún «Voy» mientras esta opción esté apagada.</p>
+                        )}
+                      </>
                     )}
                     <p>
                       {provider === "microsoft" ? "Microsoft pide acceso de lectura y escritura a calendarios. " : ""}
                       Solo administramos nuestras copias. No importamos reuniones, comentarios ni datos de grupos.
                     </p>
-                    <button type="button" className="btn-primary" disabled={busy || !email.trim().includes("@")}
+                    <button type="button" className="btn-primary"
+                      disabled={busy || !email.trim().includes("@") || (!finishingCleanup && syncGoing === undefined)}
                       onClick={() => act(async () => {
                         track(occurrenceId ? "ficha" : "ajustes", "conectar", "calendario", { valor: provider });
                         const res = await fetch(`/auth/${provider}-calendar`, {
                           method: "POST", headers: { "Content-Type": "application/json", "x-calendar": "connect" },
-                          body: JSON.stringify({ email: email.trim(), occurrenceId }),
+                          body: JSON.stringify({
+                            email: email.trim(),
+                            occurrenceId,
+                            syncGoing: finishingCleanup ? account?.syncGoing ?? true : syncGoing,
+                          }),
                         });
                         if (!res.ok) throw new Error();
                         window.location.assign((await res.json()).url);

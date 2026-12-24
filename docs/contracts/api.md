@@ -1,9 +1,23 @@
-# Contrato REST — Agenda Comunidad API
+# Contrato REST — Agenda Social API
 
 Base URL local: `http://localhost:3001`  
 Autenticación: `Authorization: Bearer <supabase_jwt>` (excepto health y lecturas públicas).
 
 Prefijo de negocio: `/api`
+
+## Admin y catálogo
+
+Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_users`.
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/api/admin/overview` | Lugares, criterios, admins, revisiones y corridas |
+| POST | `/api/admin/reassign` | Reasigna el catálogo público al perfil Agenda Social |
+| PATCH | `/api/admin/places/:venueId` | Marca si el lugar se mantiene actualizado |
+| POST | `/api/admin/places` | Alta de lugar |
+| POST | `/api/admin/sync` | Corre la actualización ahora |
+| PATCH | `/api/admin/criteria` | Edita criterios de revisión |
+| POST | `/api/admin/users` | Suma un admin por slug |
 
 ## Health
 
@@ -45,9 +59,11 @@ Prefijo de negocio: `/api`
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | PUT | `/api/rsvp` | Marcar Voy / No voy + ticket status |
-| GET | `/api/calendar/google/connect` | URL OAuth Google Calendar |
-| POST | `/api/calendar/google/callback` | Guardar tokens cifrados |
-| DELETE | `/api/calendar/google` | Desconectar |
+| GET | `/api/calendar/status` | Conexiones y si el alta automática de «Voy» está activa |
+| POST | `/api/calendar/:provider/connect` | Inicia OAuth. El cuerpo incluye `syncGoing` |
+| POST | `/api/calendar/:provider/callback` | Guarda tokens cifrados y la elección de alta |
+| POST | `/api/calendar/:provider/going-sync` | Activa o apaga el alta automática de «Voy» |
+| POST | `/api/calendar/:provider/disconnect` | Desconectar |
 
 ## Ingest (cold start)
 

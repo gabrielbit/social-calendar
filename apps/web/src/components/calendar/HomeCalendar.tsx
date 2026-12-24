@@ -68,6 +68,7 @@ type HomeCalendarProps = {
   personal: HomePersonalEvent[];
   birthdays: NetworkBirthday[];
   googleConnected: boolean;
+  profilePath?: string;
   userId: string | null;
   initialMode?: CalMode;
   initialDay?: string;
@@ -138,6 +139,7 @@ export function HomeCalendar({
   personal,
   birthdays,
   googleConnected,
+  profilePath = "/settings",
   userId,
   initialMode = "semana",
   initialDay,
@@ -338,14 +340,9 @@ export function HomeCalendar({
           </button>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {!scoped && googleConnected ? (
-            <span className="hidden items-center gap-1.5 text-[11px] text-ink-faint sm:inline-flex">
-              <GoogleCalendarIcon className="size-3.5" />
-              Conectado
-            </span>
-          ) : !scoped && !guest ? (
+          {!scoped && !guest && !googleConnected ? (
             <Link
-              href="/settings"
+              href={`${profilePath}#calendario`}
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] text-ink-muted hover:text-ink"
             >
               <GoogleCalendarIcon className="size-3.5" />

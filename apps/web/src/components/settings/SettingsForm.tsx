@@ -15,7 +15,6 @@ import {
 import { clientApiPatch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { ShareBar } from "@/components/agenda/ShareBar";
-import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { ProfilePhotoField } from "@/components/settings/ProfilePhotoField";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -364,8 +363,6 @@ export function SettingsForm({
           Recordatorios de cumpleaños
         </label>
       </fieldset>
-
-      <CalendarSettings />
 
       {agentEnabled && (
         <div className="rounded-2xl border border-agent/30 bg-agent-soft/40 p-4">

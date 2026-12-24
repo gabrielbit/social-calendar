@@ -4,10 +4,18 @@ import { apiUrl } from "@/lib/api-url";
 
 type Provider = "google" | "microsoft";
 
+async function profileDestination() {
+  const client = await createClient();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) return "/settings";
+  const { data } = await client.from("profiles").select("slug").eq("id", user.id).maybeSingle();
+  return data?.slug ? `/a/${data.slug}` : "/settings";
+}
+
 async function call(path: string, data: unknown) {
   const client = await createClient();
   const { data: { session } } = await client.auth.getSession();
-  if (!session || process.env.NEXT_PUBLIC_CALENDAR_SYNC_ENABLED !== "true") return null;
+  if (!session) return null;
   // La API verifica el JWT con getUser antes de consultar o intercambiar nada.
   const res = await fetch(apiUrl(`/calendar/${path}`), {
     method: "POST", cache: "no-store", redirect: "error",
@@ -44,8 +52,10 @@ export function finish(provider: Provider) {
     const valid = state && req.cookies.get(key)?.value === state;
     const code = searchParams.has("error") ? undefined : searchParams.get("code") ?? undefined;
     const result = valid && await call(`${provider}/callback`, { code, state }).catch(() => null);
-    const destination = /^\/e\/[a-f0-9-]{36}$/i.test(result?.destination) ? result.destination : "/settings";
+    const eventDestination = /^\/e\/[a-f0-9-]{36}$/i.test(result?.destination) ? result.destination : null;
+    const destination = eventDestination ?? await profileDestination();
     const url = new URL(destination, origin);
+    if (!eventDestination) url.hash = "calendario";
     url.searchParams.set("calendar", result?.result ?? "error");
     const res = NextResponse.redirect(url, { headers: {
       "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",

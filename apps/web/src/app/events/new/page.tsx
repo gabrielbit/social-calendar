@@ -7,7 +7,7 @@ import { safeReturnPath } from "@/lib/return-to";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
-  title: "Publicar un plan · Agenda Comunidad",
+  title: "Publicar un plan · Agenda Social",
 };
 
 type Props = {

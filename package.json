@@ -13,6 +13,7 @@
     "build:api": "pnpm --filter @agenda/api build",
     "build:worker": "pnpm --filter @agenda/worker build",
     "start:api": "pnpm --filter @agenda/api start",
+    "migrate": "pnpm --filter @agenda/api migrate",
     "start:worker": "pnpm --filter @agenda/worker start",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",

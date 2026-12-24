@@ -14,6 +14,7 @@ export class ApiError extends Error {
 
 async function getAuthHeader(): Promise<Record<string, string>> {
   const supabase = await createClient();
+  await supabase.auth.getUser();
   const {
     data: { session },
   } = await supabase.auth.getSession();

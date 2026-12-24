@@ -1,6 +1,6 @@
-# MCP remoto de Agenda Comunidad
+# MCP remoto de Agenda Social
 
-Agenda Comunidad expone un servidor MCP remoto en:
+Agenda Social expone un servidor MCP remoto en:
 
 ```text
 https://TU-DOMINIO/mcp

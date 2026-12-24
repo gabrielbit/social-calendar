@@ -32,9 +32,18 @@ Railway → servicio API → **Settings**:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `DATABASE_URL` — URI de Postgres de Supabase (Project Settings → Database). Usá modo sesión o conexión directa, no el pooler en modo transacción. El pre-deploy de Railway corre `supabase/migrations` con esta URI. La service role no alcanza para crear tablas.
 - `APP_URL` (URL Vercel)
 - `CORS_ORIGIN` (URL Vercel)
 - `GOOGLE_TOKEN_ENCRYPTION_KEY` (`openssl rand -hex 32`)
+
+## Migraciones
+
+Vercel publica la web y no toca la base. Las migraciones corren en el servicio API de Railway, antes de arrancar el proceso nuevo (`preDeployCommand`).
+
+Si `DATABASE_URL` falta o una migración falla, el deploy de la API se detiene y no pasa tráfico al código nuevo.
+
+La primera vez, si la base ya tenía esquema pero no historial, el migrador marca como aplicadas las migraciones que ya están y corre solo las pendientes.
 
 ## Checklist si sigue fallando
 

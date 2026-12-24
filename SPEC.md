@@ -1,4 +1,4 @@
-# Agenda Comunidad
+# Agenda Social
 
 **Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.**
 
@@ -57,7 +57,7 @@ Caso de aceptación: seguir a Ana, guardar su clase del sábado, sumar un taller
 
 El piloto funciona sin calendario externo. Quedan fuera asistencia pública, cumpleaños, importaciones, IA, promoción y gestión comercial. Pagos, entradas e inscripciones son externos.
 
-**Fase posterior:** sincronización opcional y unidireccional de «Voy» futuros con Google Calendar y después Microsoft Outlook. Consentimiento separado tras confirmar o en Ajustes. Una copia por conexión y fecha en calendario separado; actualizarla al reprogramar y retirarla al cancelar, dejar de ir o perder permiso. Reconciliar reintentos y desconexiones sin duplicados. No leer reuniones personales ni exportar simples guardados, notas o procedencia grupal. Informar estado real, visibilidad externa y opciones de limpieza antes de desconectar. ICS o enlaces puntuales no equivalen a sincronización.
+**Fase posterior:** sincronización opcional y unidireccional de «Voy» futuros con Google Calendar y después Microsoft Outlook. Consentimiento separado tras confirmar o en Ajustes. Al conectar, preguntar si al marcar «Voy» el plan se agrega automáticamente; se puede quedar conectado con esa alta apagada y cambiarla después en Ajustes. Una copia por conexión y fecha en calendario separado; actualizarla al reprogramar y retirarla al cancelar, dejar de ir, apagar el alta o perder permiso. Reconciliar reintentos y desconexiones sin duplicados. No leer reuniones personales ni exportar simples guardados, notas o procedencia grupal. Informar estado real, visibilidad externa y opciones de limpieza antes de desconectar. ICS o enlaces puntuales no equivalen a sincronización.
 
 ## Stack decidido
 - Frontend: Next.js App Router (Vercel) — lecturas públicas directas a Postgres con RLS

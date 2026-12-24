@@ -90,7 +90,7 @@ export class CalendarProvider {
   }
 
   async createCalendar() {
-    const name = "Agenda Comunidad · Voy";
+    const name = "Agenda Social · Voy";
     const result = this.provider === "google"
       ? await this.request("POST", googleRoot, { summary: name })
       : await this.request("POST", graphRoot, { name });

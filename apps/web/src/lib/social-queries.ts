@@ -12,14 +12,17 @@ function requireData<T>(result:{data:T|null;error:{message:string}|null}):T {
 const currentAudience=cache(async ():Promise<Audience>=>{
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
-  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],people:[],places:[],venueFollows:[],connected:false};
+  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],people:[],places:[],venueFollows:[],connected:false,syncGoing:false};
   const [profile,groups,follows,venueFollows,connections]=await Promise.all([
     db.from("profiles_public").select("display_name,is_private").eq("id",user.id).maybeSingle(),
     db.from("plan_groups").select("id,name,owner_id").order("name"),
     db.from("follows").select("following_id").eq("follower_id",user.id),
     db.from("venue_follows").select("venue_id").eq("follower_id",user.id),
-    db.from("calendar_connections").select("status").eq("user_id",user.id).eq("status","active"),
+    db.from("calendar_connections").select("status,sync_going").eq("user_id",user.id).eq("status","active"),
   ]);
+  const calendarRows = connections.error && missingVenueSchema(connections.error)
+    ? (await db.from("calendar_connections").select("status").eq("user_id",user.id).eq("status","active")).data
+    : connections.data;
   if(profile.error) throw new Error(profile.error.message);
   // The venues migration may land after the web deploy. A missing table must not take down the signed-in home.
   const followedVenues=venueFollows.error && missingVenueSchema(venueFollows.error)
@@ -45,7 +48,8 @@ const currentAudience=cache(async ():Promise<Audience>=>{
   return {id:user.id,name:profile.data?.display_name??"",private:profile.data?.is_private??true,
     groups:requireData(groups),follows:followIds,people,places,
     venueFollows:followedVenues,
-    connected:Boolean(connections.data?.length)};
+    connected:Boolean(calendarRows?.length),
+    syncGoing:Boolean(calendarRows?.some(row=>!("sync_going" in row) || row.sync_going))};
 });
 
 export async function getSocialData(opts:{profileId?:string; occurrenceId?:string; results?:string[]; includePast?:boolean}={}):Promise<SocialData>{

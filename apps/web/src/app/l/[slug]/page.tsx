@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonical = appUrl(`/l/${venue.slug}`);
 
   return {
-    title: `${venue.name} · Agenda Comunidad`,
+    title: `${venue.name} · Agenda Social`,
     description,
     alternates: { canonical },
     openGraph: {
@@ -54,7 +54,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: canonical,
       type: "website",
       locale: "es_AR",
-      siteName: "Agenda Comunidad",
+      siteName: "Agenda Social",
     },
     twitter: {
       card: "summary_large_image",
