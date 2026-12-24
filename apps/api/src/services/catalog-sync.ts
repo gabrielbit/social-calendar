@@ -17,6 +17,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { env } from "../config.js";
 import { createServiceClient } from "../lib/supabase.js";
+import { eventCreateLockKey, withAdvisoryLock } from "../lib/advisory-lock.js";
 import { createEvent, updateEventSeries } from "./events.js";
 import { catalogMinConfidence, ensurePlatformPublisher } from "./catalog-publisher.js";
 import { catalogAuthorIds, listReviewCriteria } from "./catalog-admin.js";
@@ -276,8 +277,9 @@ async function retractCatalogEvent(publisherId: string, eventId: string): Promis
 async function rematchCandidate(
   candidate: CatalogCandidate,
   venueId: string,
+  excludeEventId?: string,
 ): Promise<{ originals: CatalogExistingEvent[]; match: CatalogMatchResult; linked: CatalogExistingEvent | null }> {
-  const originals = await publicOriginalsForVenue(venueId);
+  const originals = (await publicOriginalsForVenue(venueId)).filter((event) => event.id !== excludeEventId);
   const linked = await findLinkedOriginal(candidate, originals);
   if (linked) {
     return {
@@ -393,6 +395,26 @@ async function applyCandidate(opts: {
   catalogAuthorIds: string[];
   summary: RunSummary;
 }): Promise<void> {
+  return withAdvisoryLock(
+    eventCreateLockKey({
+      title: opts.candidate.title,
+      startsAt: opts.candidate.startsAt,
+      venueId: opts.venueId,
+    }),
+    () => applyCandidateUnlocked(opts),
+  );
+}
+
+async function applyCandidateUnlocked(opts: {
+  runId: string;
+  venueId: string;
+  candidate: CatalogCandidate;
+  duplicate: boolean;
+  criteria: CatalogReviewCriterion[];
+  minConfidence: number;
+  catalogAuthorIds: string[];
+  summary: RunSummary;
+}): Promise<void> {
   const { candidate, venueId, catalogAuthorIds: ownedIds, summary } = opts;
   const first = await rematchCandidate(candidate, venueId);
   const review = evaluateCatalogReview(candidate, first.match, opts.criteria, {
@@ -455,8 +477,8 @@ async function applyCandidate(opts: {
 
   const created = await publishCandidate(candidate, venueId, null);
   const createdId = created.event.id;
-  const after = await rematchCandidate(candidate, venueId);
-  if (after.match.kind === "one" && after.match.event.id !== createdId) {
+  const after = await rematchCandidate(candidate, venueId, createdId);
+  if (after.match.kind === "one") {
     await retractCatalogEvent((await ensurePlatformPublisher()).id, createdId);
     if (catalogOwnedAuthor(after.match.event.authorId, ownedIds)) {
       await linkCatalogSource(after.match.event, candidate, venueId);
@@ -481,7 +503,8 @@ async function applyCandidate(opts: {
     return;
   }
 
-  const self = after.originals.find((event) => event.id === createdId);
+  const originals = await publicOriginalsForVenue(venueId);
+  const self = originals.find((event) => event.id === createdId);
   if (self) await linkCatalogSource(self, candidate, venueId);
   summary.created += 1;
 }

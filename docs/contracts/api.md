@@ -96,6 +96,8 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 - `google_sync_create|update|delete`
 - `send_reminder_email`
 - `birthday_reminders_scan`
+- `index_event_search`
+- `search_index_backfill`
 
 ## Lugares
 

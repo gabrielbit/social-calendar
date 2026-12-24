@@ -207,15 +207,15 @@ begin
 end;
 $$;
 
--- pgcrypto vive en public en este esquema; envolver digest para el search_path vacío de otras funciones.
+-- sha256 vive en pg_catalog. pgcrypto puede estar en public o en extensions según el Postgres.
 create or replace function private.extensions_digest(p_text text)
 returns bytea
 language sql
 immutable
 parallel safe
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $$
-  select public.digest(convert_to(coalesce(p_text, ''), 'utf8'), 'sha256');
+  select sha256(convert_to(coalesce(p_text, ''), 'utf8'));
 $$;
 
 create or replace function private.enqueue_event_search(p_event_id uuid)
