@@ -287,6 +287,7 @@ export async function runAgentTurn(userId: string, input: unknown) {
 const CreateFromDraftSchema = z.object({
   messageId: z.string().uuid(),
   draft: AgentEventDraftSchema.optional(),
+  independent: z.boolean().optional(),
 });
 
 export async function createEventFromAgentDraft(userId: string, input: unknown) {
@@ -333,7 +334,7 @@ export async function createEventFromAgentDraft(userId: string, input: unknown) 
     language: "es",
   });
 
-  const result = await createEvent(userId, createInput);
+  const result = await createEvent(userId, createInput, undefined, { independent: Boolean(parsed.independent) });
   const occurrenceId = result.occurrences[0]?.id ?? null;
 
   if (occurrenceId) {

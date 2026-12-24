@@ -35,4 +35,5 @@ export const MIGRATION_SENTINELS: Record<string, string> = {
   "20261224200000": "select to_regclass('private.event_search_documents') is not null",
   "20261224210000":
     "select exists(select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'search_events')",
+  "20261224220000": "select to_regclass('public.catalog_event_links') is not null",
 };

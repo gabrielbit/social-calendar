@@ -19,6 +19,7 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/admin/places/:venueId/merge` | Une una ficha repetida dentro de otra (`intoVenueId`) y borra la primera |
 | POST | `/api/admin/claims/:claimId` | Aprueba o rechaza un reclamo (`action`: `approve` o `reject`, `note` opcional) |
 | POST | `/api/admin/sync` | Corre la actualización ahora |
+| POST | `/api/admin/reviews/:reviewId` | Resuelve un hallazgo (`action`: `publish`, `dismiss` o `link`; `eventId` si se elige el original) |
 | PATCH | `/api/admin/criteria` | Edita criterios de revisión |
 | POST | `/api/admin/users` | Suma un admin por slug |
 
@@ -42,7 +43,8 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| POST | `/api/events` | Crear evento + ocurrencias |
+| POST | `/api/events/repost-matches` | Coincidencias vigentes que se pueden difundir antes de crear |
+| POST | `/api/events` | Crear evento + ocurrencias. Si hay originales para difundir y no llega `independent: true`, responde 409 con `matches` y no crea ni repostea |
 | PATCH | `/api/events/:eventId` | Actualizar evento |
 | POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia |
 | GET | `/api/agendas/:agendaId/occurrences` | Ocurrencias compuestas (`from`, `to`) |

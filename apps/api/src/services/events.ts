@@ -14,6 +14,7 @@ import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
 import { planSchedule } from "./event-schedule.js";
+import { assertNoRepostMatches } from "./event-repost-matches.js";
 import { assertVenueAssignable, findOrCreateAddressVenue, venueMatchesLabel } from "./venues.js";
 
 export const PublisherSchema = z.object({
@@ -197,13 +198,19 @@ export async function saveEventSchedule(
   };
 }
 
-export async function createEvent(userId: string, input: CreateEventInput, publisher?: Publisher) {
+export async function createEvent(
+  userId: string,
+  input: CreateEventInput,
+  publisher?: Publisher,
+  opts: { independent?: boolean; skipRepostCheck?: boolean } = {},
+) {
   const db = createServiceClient();
   const parsed = CreateEventSchema.parse(input);
   validateLinks(parsed);
   if (publisher && parsed.locationMode !== "online" && !parsed.locationLabel?.trim() && !parsed.venueId) {
     throw new Error("Indicá dónde se hace el plan o elegí online.");
   }
+  await assertNoRepostMatches(userId, parsed, opts);
 
   const { data: agenda, error: agendaError } = await db
     .from("agendas")

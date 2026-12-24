@@ -40,7 +40,7 @@ página o desde **Ajustes**.
 | `search_people` / `list_following` | Buscar y ver seguidos |
 | `follow_person` / `unfollow_person` | Seguir o dejar de seguir |
 
-`create_event` y `update_event` también aceptan `imageUrl` o `imageBase64`.
+`create_event` y `update_event` también aceptan `imageUrl` o `imageBase64`. Si `create_event` encuentra un original vigente parecido, no publica ni repostea: devuelve las coincidencias. Solo crea otra ficha cuando la persona confirma que es otro evento (`independent: true`).
 
 ## Scopes
 
