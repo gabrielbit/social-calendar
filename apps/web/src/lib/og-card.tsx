@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import React from "react";
+import { venueTypeLabel } from "@agenda/domain";
 import { nameInitials } from "@/lib/dates";
 import {
   APP_NAME,
@@ -9,6 +10,8 @@ import {
   eventWhenLabel,
   type EventShareSource,
   type ProfileShareSource,
+  type VenueShareSource,
+  venueAddress,
 } from "@/lib/share-preview";
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -114,8 +117,34 @@ export function eventOgImage(occurrence: EventShareSource, image: string | null)
   const place = eventPlaceLabel(occurrence);
   const price = occurrence.event.is_free ? "Gratis" : occurrence.event.price_label;
   const author = occurrence.event.author?.display_name;
-  const meta = [when, place, price].filter(Boolean).join("  ·  ");
+  return coverOgImage({
+    image,
+    kicker: occurrence.cancelled ? "Cancelado · Agenda Social" : APP_NAME,
+    title: clip(occurrence.event.title, 70),
+    meta: [when, place, price].filter(Boolean).join("  ·  "),
+    footer: author ? `de ${author}` : null,
+  });
+}
 
+export function venueOgImage(venue: VenueShareSource, image: string | null) {
+  return coverOgImage({
+    image,
+    kicker: [APP_NAME, venueTypeLabel(venue.venue_type)].filter(Boolean).join(" · "),
+    title: clip(venue.name, 70),
+    meta: clip(venueAddress(venue), 90) ?? "",
+    footer: clip(venue.bio, 90),
+  });
+}
+
+type CoverCard = {
+  image: string | null;
+  kicker: string;
+  title: string | null;
+  meta: string;
+  footer: string | null;
+};
+
+function coverOgImage({ image, kicker, title, meta, footer }: CoverCard) {
   return new ImageResponse(
     (
       <div
@@ -173,14 +202,14 @@ export function eventOgImage(occurrence: EventShareSource, image: string | null)
           }}
         >
           <div style={{ display: "flex", color: accent, fontSize: 24 }}>
-            {occurrence.cancelled ? "Cancelado · Agenda Social" : APP_NAME}
+            {kicker}
           </div>
           <div style={{ display: "flex", marginTop: 14, fontSize: 60, fontWeight: 700, lineHeight: 1.05 }}>
-            {clip(occurrence.event.title, 70)}
+            {title}
           </div>
           <div style={{ display: "flex", marginTop: 18, fontSize: 30, color: muted }}>{meta}</div>
-          {author ? (
-            <div style={{ display: "flex", marginTop: 14, fontSize: 24, color: ink }}>{`de ${author}`}</div>
+          {footer ? (
+            <div style={{ display: "flex", marginTop: 14, fontSize: 24, color: ink }}>{footer}</div>
           ) : null}
         </div>
       </div>

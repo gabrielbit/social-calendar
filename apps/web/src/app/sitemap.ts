@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const db = anonymousReader();
-  const [{ data: profiles }, { data: occurrences }] = await Promise.all([
+  const [{ data: profiles }, { data: occurrences }, { data: venues }] = await Promise.all([
     db.from("profiles").select("slug,updated_at").eq("is_private", false).is("deleted_at", null).limit(5000),
     db.from("event_occurrences")
       .select("id,starts_at,event:events!inner(editorial_status,visibility,deleted_at)")
@@ -17,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .is("event.deleted_at", null)
       .order("starts_at")
       .limit(5000),
+    db.from("venues").select("slug,updated_at").eq("kind", "place").not("slug", "is", null).limit(5000),
   ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -32,6 +33,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
+  const venueRoutes: MetadataRoute.Sitemap = (venues ?? []).map((v) => ({
+    url: `${base}/l/${v.slug}`,
+    lastModified: new Date(v.updated_at),
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+
   const eventRoutes: MetadataRoute.Sitemap = (occurrences ?? []).map((o) => ({
     url: `${base}/e/${o.id}`,
     lastModified: new Date(o.starts_at),
@@ -39,5 +47,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticRoutes, ...profileRoutes, ...eventRoutes];
+  return [...staticRoutes, ...profileRoutes, ...venueRoutes, ...eventRoutes];
 }

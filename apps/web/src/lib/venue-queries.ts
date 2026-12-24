@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { missingVenueSchema } from "@/lib/schema-compat";
 import { createClient } from "@/lib/supabase/server";
 
 export type VenueProfileRecord = {
@@ -15,7 +16,19 @@ export type VenueProfileRecord = {
   website_url: string | null;
   owner_id: string | null;
   created_by: string | null;
+  google_place_id: string | null;
+  venue_type: string | null;
+  instagram_handle: string | null;
+  whatsapp_phone: string | null;
+  contact_email: string | null;
+  verified_at: string | null;
+  /** Falso cuando la web salió antes que la migración de perfiles. */
+  profile_ready: boolean;
 };
+
+const BASE_COLUMNS =
+  "id, slug, name, address, city, zone, avatar_url, cover_url, bio, website_url, owner_id, created_by, google_place_id";
+const PROFILE_COLUMNS = "venue_type, instagram_handle, whatsapp_phone, contact_email, verified_at";
 
 export type VenueProfileEvent = {
   occurrence_id: string;
@@ -34,23 +47,74 @@ export type VenueProfileEvent = {
 
 export const readVenueBySlug = cache(async (slug: string): Promise<VenueProfileRecord | null> => {
   const supabase = await createClient();
+  const read = (columns: string) =>
+    supabase.from("venues").select(columns).eq("kind", "place").eq("slug", slug).maybeSingle();
+  let { data, error } = await read(`${BASE_COLUMNS}, ${PROFILE_COLUMNS}`);
+  const ready = !missingVenueSchema(error);
+  if (!ready) ({ data, error } = await read(BASE_COLUMNS));
+  const row = data as unknown as Partial<VenueProfileRecord> | null;
+  if (error || !row?.slug) return null;
+  return {
+    venue_type: null,
+    instagram_handle: null,
+    whatsapp_phone: null,
+    contact_email: null,
+    verified_at: null,
+    ...row,
+    profile_ready: ready,
+  } as VenueProfileRecord;
+});
+
+export function isVenueVerified(venue: Pick<VenueProfileRecord, "owner_id" | "verified_at">) {
+  return Boolean(venue.verified_at && venue.owner_id);
+}
+
+export function isVenueOwner(
+  venue: Pick<VenueProfileRecord, "owner_id" | "created_by" | "verified_at">,
+  userId: string | null | undefined,
+) {
+  if (!userId) return false;
+  if (venue.owner_id) return venue.owner_id === userId;
+  return !venue.verified_at && venue.created_by === userId;
+}
+
+export async function readIsAdmin(userId: string | null | undefined): Promise<boolean> {
+  if (!userId) return false;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return !error && Boolean(data);
+}
+
+export type OwnVenue = {
+  id: string;
+  slug: string;
+  name: string;
+  avatar_url: string | null;
+  address: string | null;
+  zone: string | null;
+};
+
+export async function readOwnVenues(userId: string): Promise<OwnVenue[]> {
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("venues")
-    .select("id, slug, name, address, city, zone, avatar_url, cover_url, bio, website_url, owner_id, created_by")
+    .select("id, slug, name, avatar_url, address, zone")
     .eq("kind", "place")
-    .eq("slug", slug)
-    .maybeSingle();
-  if (error || !data || !data.slug) return null;
-  return data as VenueProfileRecord;
-});
+    .not("slug", "is", null)
+    .or(`owner_id.eq.${userId},and(owner_id.is.null,created_by.eq.${userId})`)
+    .order("name")
+    .limit(50);
+  return error ? [] : ((data ?? []) as OwnVenue[]);
+}
 
 export async function readVenueFollowState(venueId: string, userId: string | null | undefined) {
   const supabase = await createClient();
-  const [{ count }, mine] = await Promise.all([
-    supabase
-      .from("venue_follows")
-      .select("follower_id", { head: true, count: "exact" })
-      .eq("venue_id", venueId),
+  const [total, mine] = await Promise.all([
+    supabase.rpc("venue_followers_count", { p_venue_id: venueId }),
     userId
       ? supabase
           .from("venue_follows")
@@ -61,7 +125,7 @@ export async function readVenueFollowState(venueId: string, userId: string | nul
       : Promise.resolve({ data: null }),
   ]);
   return {
-    followersCount: count ?? 0,
+    followersCount: Number(total.data ?? 0),
     isFollowing: Boolean(mine.data),
   };
 }

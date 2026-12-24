@@ -15,6 +15,9 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/admin/reassign` | Reasigna el catálogo público al perfil Agenda Social |
 | PATCH | `/api/admin/places/:venueId` | Marca si el lugar se mantiene actualizado |
 | POST | `/api/admin/places` | Alta de lugar |
+| POST | `/api/admin/places/promote` | Convierte direcciones del catálogo en lugares con perfil (`venueIds`) |
+| POST | `/api/admin/places/:venueId/merge` | Une una ficha repetida dentro de otra (`intoVenueId`) y borra la primera |
+| POST | `/api/admin/claims/:claimId` | Aprueba o rechaza un reclamo (`action`: `approve` o `reject`, `note` opcional) |
 | POST | `/api/admin/sync` | Corre la actualización ahora |
 | PATCH | `/api/admin/criteria` | Edita criterios de revisión |
 | POST | `/api/admin/users` | Suma un admin por slug |
@@ -85,3 +88,16 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 - `google_sync_create|update|delete`
 - `send_reminder_email`
 - `birthday_reminders_scan`
+
+## Lugares
+
+| Método | Ruta | Uso |
+|--------|------|-----|
+| POST | `/api/venues` | Alta de lugar. Con `googlePlaceId` repetido devuelve el existente |
+| GET | `/api/venues/:venueRef` | Perfil por id o slug |
+| PATCH | `/api/venues/:venueRef` | Edita el perfil: dueño vigente o admin |
+| GET | `/api/venues/:venueRef/claim` | Último reclamo propio |
+| POST | `/api/venues/:venueRef/claim` | Pide el lugar: `role`, `contact` y `message` opcional |
+| DELETE | `/api/venues/:venueRef/claim` | Cancela el pedido en revisión |
+
+`PATCH` acepta, además de los datos básicos, `coverUrl`, `slug`, `venueType`, `instagram`, `whatsapp` y `email`. Si cambia `address` sin un `googlePlaceId` nuevo, se borra la ficha de Google anterior.

@@ -84,6 +84,7 @@ export type EventDetail = {
     zone: string | null;
     city: string | null;
     avatar_url?: string | null;
+    google_place_id?: string | null;
   } | null;
   tags?: Tag[];
 };
@@ -109,6 +110,15 @@ export type NetworkBirthday = {
   next_date: string;
 };
 
+export type EventPlaceFields = {
+  venue_name?: string | null;
+  venue_slug?: string | null;
+  venue_address?: string | null;
+  venue_google_place_id?: string | null;
+  zone: string | null;
+  city?: string | null;
+};
+
 export type ExploreResult = {
   occurrence_id: string;
   title: string;
@@ -121,6 +131,8 @@ export type ExploreResult = {
   author_name: string;
   zone: string | null;
   tag_slugs: string[];
+  venue_name?: string | null;
+  venue_slug?: string | null;
 };
 
 export type HomeCalendarEvent = ExploreResult & {

@@ -7,6 +7,7 @@ import { CheckCircle2, Instagram, Rss } from "lucide-react";
 import { formatDuration, formatEventClock } from "@/lib/dates";
 import { VERTICAL_RATIO, useFlyerRatio } from "@/lib/flyer-ratio";
 import type { HomeCalendarEvent } from "@/lib/types";
+import { VenueLink } from "@/components/venues/VenueLink";
 import { cn } from "@/lib/utils";
 import { track, type AnalyticsOrigin } from "@/lib/analytics";
 
@@ -100,9 +101,7 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
   }
 
   return (
-    <Link
-      href={href}
-      aria-label={`${event.title}, ${start}`}
+    <article
       className={cn(
         "cal-tile",
         compact && "cal-tile-compact",
@@ -111,7 +110,6 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
         !compact && (portraitCover ? "cal-tile-portrait" : "cal-tile-landscape"),
       )}
       style={{ backgroundImage: tileTexture(event.title) }}
-      onClick={handleClick}
     >
       {event.cover_image_url ? (
         <Image unoptimized
@@ -125,6 +123,12 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
       <span className="cal-tile-scrim" aria-hidden />
       {!event.going ? <span className="cal-tile-dim" aria-hidden /> : null}
       <span className="cal-tile-rail" aria-hidden />
+      <Link
+        href={href}
+        aria-label={`${event.title}, ${start}`}
+        className="cal-tile-open"
+        onClick={handleClick}
+      />
       <span className="cal-tile-content">
         <span className="min-h-0 flex-1 overflow-hidden">
           <span className="flex items-center gap-1">
@@ -147,7 +151,18 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
           <span className="cal-tile-title mt-1 font-medium text-pretty text-ink">{event.title}</span>
           {event.place ? (
             <span className="cal-tile-place mt-0.5 block truncate text-[11px] text-ink-muted">
-              {event.place}
+              {event.venue_slug && event.venue_name !== "Online" ? (
+                <VenueLink
+                  slug={event.venue_slug}
+                  origen={origen}
+                  params={{ ocurrencia: event.occurrence_id }}
+                  className="pointer-events-auto underline decoration-divider underline-offset-2 hover:text-accent-300"
+                >
+                  {event.place}
+                </VenueLink>
+              ) : (
+                event.place
+              )}
             </span>
           ) : null}
           {!compact && event.shared_by_name ? (
@@ -164,6 +179,6 @@ export function EventTile({ event, compact = false, month = false, onOpen, orige
           <span className="truncate text-[10px] text-accent">@{event.author_slug}</span>
         </span>
       </span>
-    </Link>
+    </article>
   );
 }

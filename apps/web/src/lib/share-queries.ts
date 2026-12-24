@@ -3,7 +3,8 @@ import { cache } from "react";
 import { UUID } from "@/lib/auth-return";
 import { missingVenueSchema } from "@/lib/schema-compat";
 import { anonymousReader } from "@/lib/profile-queries";
-import { appOgImage, eventOgImage, profileOgImage } from "@/lib/og-card";
+import { appOgImage, eventOgImage, profileOgImage, venueOgImage } from "@/lib/og-card";
+import { readVenueBySlug } from "@/lib/venue-queries";
 import {
   eventShareImageUrl,
   isAllowedShareImageUrl,
@@ -98,6 +99,17 @@ export async function renderProfileShareImage(slug: string) {
     const profile = await readShareProfile(slug);
     if (!profile) return appOgImage();
     return profileOgImage(profile, await loadShareImage(profile.avatar_url));
+  } catch {
+    return appOgImage();
+  }
+}
+
+export async function renderVenueShareImage(slug: string) {
+  try {
+    const venue = await readVenueBySlug(slug);
+    if (!venue) return appOgImage();
+    const image = (await loadShareImage(venue.cover_url)) ?? (await loadShareImage(venue.avatar_url));
+    return venueOgImage(venue, image);
   } catch {
     return appOgImage();
   }

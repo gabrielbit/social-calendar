@@ -35,7 +35,12 @@ export function EventDetailDialog({ children, onDismiss }: EventDetailDialogProp
   function navigateAway(href: string) {
     dismissed.current = true;
     ref.current?.close();
-    onDismiss?.();
+    if (onDismiss) {
+      // La ventana se abrió sin cambiar la URL: «atrás» tiene que volver a esta pantalla.
+      onDismiss();
+      router.push(href);
+      return;
+    }
     // replace: evita dejar /e/... en el historial con el slot @modal pegado
     router.replace(href);
   }

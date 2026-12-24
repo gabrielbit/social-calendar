@@ -22,7 +22,8 @@ import {
   resolveContactDisplay,
 } from "../contact.js";
 import { isAutoProfileSlug, profileSlugFromHandle, suggestedProfileSlug } from "../profile.js";
-import { buildGoogleMapsUrl } from "../maps.js";
+import { buildGoogleMapsUrl, buildMapLinks, mapQuery } from "../maps.js";
+import { venueTypeLabel } from "../schemas.js";
 import { parseIcs, parseFlyerText } from "../ingest.js";
 
 describe("sanitizeHtml", () => {
@@ -242,5 +243,34 @@ END:VCALENDAR`;
     expect(draft.title).toContain("Yoga");
     expect(draft.tagHints).toContain("yoga");
     expect(draft.ticketsUrl).toContain("passline");
+  });
+});
+
+describe("cómo llegar", () => {
+  const bebop = { name: "Bebop Club", address: "Uriarte 1658", zone: "Palermo", city: "Buenos Aires" };
+
+  it("suma el nombre a la búsqueda y manda solo la dirección a Waze y Apple", () => {
+    expect(mapQuery(bebop)).toBe("Bebop Club, Uriarte 1658, Palermo, Buenos Aires");
+    const links = buildMapLinks({ ...bebop, googlePlaceId: "ChIJ/1" });
+    expect(links?.google).toContain("&query_place_id=ChIJ%2F1");
+    expect(links?.waze).toBe(
+      "https://waze.com/ul?q=Uriarte%201658%2C%20Palermo%2C%20Buenos%20Aires&navigate=yes",
+    );
+    expect(links?.apple).toContain("daddr=Uriarte%201658");
+    expect(links?.geo).toMatch(/^geo:0,0\?q=Uriarte/);
+  });
+
+  it("no repite partes ni inventa una dirección", () => {
+    expect(mapQuery({ name: "Guevara 326", address: "Guevara 326, Chacarita", zone: "Chacarita" })).toBe(
+      "Guevara 326, Chacarita",
+    );
+    expect(mapQuery({ name: "Konex" })).toBe("Konex");
+    expect(buildMapLinks({ name: " ", address: null })).toBeNull();
+  });
+
+  it("no muestra tipos desconocidos ni «Otro»", () => {
+    expect(venueTypeLabel("teatro")).toBe("Teatro");
+    expect(venueTypeLabel("otro")).toBeNull();
+    expect(venueTypeLabel("toString")).toBeNull();
   });
 });

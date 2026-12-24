@@ -1,4 +1,4 @@
-import { APP_NAME, APP_TAGLINE } from "@agenda/domain";
+import { APP_NAME, APP_TAGLINE, mapAddress, venueTypeLabel } from "@agenda/domain";
 import { formatEventClock, formatEventDate } from "./dates";
 import { profileTypeLabel } from "./labels";
 
@@ -79,6 +79,27 @@ export function profileSharePreview(profile: ProfileShareSource): SharePreview {
   return {
     title: profile.display_name,
     description: bits.join(" · "),
+  };
+}
+
+export type VenueShareSource = {
+  name: string;
+  bio: string | null;
+  address: string | null;
+  zone: string | null;
+  city: string | null;
+  venue_type?: string | null;
+};
+
+export function venueAddress(venue: Pick<VenueShareSource, "address" | "zone" | "city">): string | null {
+  return mapAddress({ address: venue.address, zone: venue.zone, city: venue.city }) || null;
+}
+
+export function venueSharePreview(venue: VenueShareSource): SharePreview {
+  const facts = [venueTypeLabel(venue.venue_type), venueAddress(venue)].filter(Boolean);
+  return {
+    title: venue.name,
+    description: [clip(venue.bio, 140) ?? `Próximos eventos en ${venue.name}`, ...facts].join(" · "),
   };
 }
 

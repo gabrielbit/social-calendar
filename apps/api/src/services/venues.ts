@@ -2,6 +2,9 @@ import {
   CreateVenueSchema,
   SlugSchema,
   UpdateVenueSchema,
+  normalizeContactEmail,
+  normalizeInstagramHandle,
+  normalizeWhatsAppPhone,
   slugify,
   type CreateVenueInput,
   type UpdateVenueInput,
@@ -18,6 +21,8 @@ import {
   type VenueOccurrenceDto,
   type VenueRow,
 } from "../lib/mappers.js";
+import { isAdmin } from "./admin-access.js";
+import { placeDetails } from "./places.js";
 import { ownMediaUrl } from "./profile-avatar.js";
 
 export type { CreateVenueInput, UpdateVenueInput };
@@ -38,7 +43,8 @@ export function canViewVenue(
   viewerId: string | null | undefined,
 ): boolean {
   if ((row.kind ?? "address") === "place") return true;
-  return isVenueOwner(row, viewerId);
+  // La dirección pudo pasar al publicador del catálogo: quien la cargó la sigue usando.
+  return isVenueOwner(row, viewerId) || Boolean(viewerId && row.created_by === viewerId);
 }
 
 export function canAssignVenue(
@@ -58,6 +64,33 @@ function assertOwnMedia(userId: string, url: string | null | undefined, label: s
   if (url && !ownMediaUrl(userId, url)) {
     throw httpError(400, `${label} tiene que estar subida a tu cuenta`);
   }
+}
+
+function normalizeField(
+  raw: string | null | undefined,
+  normalize: (value: string) => string | null,
+  message: string,
+): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw?.trim()) return null;
+  const value = normalize(raw);
+  if (!value) throw httpError(400, message);
+  return value;
+}
+
+/** Solo las columnas que llegaron: la base puede no tenerlas todavía. */
+export function venueProfileColumns(
+  input: Pick<UpdateVenueInput, "venueType" | "instagram" | "whatsapp" | "email">,
+): Record<string, string | null> {
+  const columns = {
+    venue_type: input.venueType,
+    instagram_handle: normalizeField(input.instagram, normalizeInstagramHandle, "El Instagram del lugar no es válido"),
+    whatsapp_phone: normalizeField(input.whatsapp, normalizeWhatsAppPhone, "El WhatsApp del lugar no es válido"),
+    contact_email: normalizeField(input.email, normalizeContactEmail, "El email del lugar no es válido"),
+  };
+  return Object.fromEntries(
+    Object.entries(columns).filter((entry): entry is [string, string | null] => entry[1] !== undefined),
+  );
 }
 
 export async function hasVenuePlacesSchema(): Promise<boolean> {
@@ -101,6 +134,17 @@ async function loadVisibleVenue(
   return row;
 }
 
+export async function requirePlace(venueRef: string): Promise<VenueRow> {
+  const row = await loadVenueByRef(venueRef);
+  if (!row || (row.kind ?? "address") !== "place") throw httpError(404, "Venue not found");
+  return row;
+}
+
+async function canAdminEdit(row: VenueRow, userId: string): Promise<boolean> {
+  if ((row.kind ?? "address") !== "place") return false;
+  return isAdmin(userId);
+}
+
 async function followersCount(venueId: string): Promise<number> {
   const { count, error } = await createServiceClient()
     .from("venue_follows")
@@ -125,7 +169,7 @@ async function slugTaken(slug: string, excludeId?: string): Promise<boolean> {
   return Boolean(data);
 }
 
-async function uniqueVenueSlug(base: string, excludeId?: string): Promise<string> {
+export async function uniqueVenueSlug(base: string, excludeId?: string): Promise<string> {
   for (let n = 1; n <= 20; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`.slice(0, 64).replace(/-+$/g, "");
     if (!(await slugTaken(candidate, excludeId))) return candidate;
@@ -157,7 +201,11 @@ export async function createVenue(
   if (!isPlace && parsed.slug) {
     throw httpError(400, "Una dirección suelta no tiene enlace público");
   }
-  if (!isPlace && (parsed.avatarUrl || parsed.coverUrl || parsed.websiteUrl || parsed.bio)) {
+  const profile = venueProfileColumns(parsed);
+  if (
+    !isPlace &&
+    (parsed.avatarUrl || parsed.coverUrl || parsed.websiteUrl || parsed.bio || Object.values(profile).some(Boolean))
+  ) {
     throw httpError(400, "Una dirección suelta no tiene perfil: creá un lugar o sacá esos datos");
   }
   assertOwnMedia(userId, parsed.avatarUrl, "La foto del lugar");
@@ -181,6 +229,7 @@ export async function createVenue(
     }
   }
 
+  const area = await googleArea(isPlace ? parsed.googlePlaceId : null, parsed);
   const now = new Date().toISOString();
   const { data, error } = await createServiceClient()
     .from("venues")
@@ -189,9 +238,10 @@ export async function createVenue(
       kind: parsed.kind,
       slug,
       address: parsed.address ?? null,
-      city: parsed.city ?? null,
-      zone: parsed.zone ?? null,
+      city: area.city,
+      zone: area.zone,
       country: parsed.country ?? null,
+      ...profile,
       avatar_url: parsed.avatarUrl ?? null,
       cover_url: parsed.coverUrl ?? null,
       bio: parsed.bio ?? null,
@@ -219,6 +269,17 @@ export async function createVenue(
   }
 
   return { venue: toVenueDto(data as VenueRow, { viewerId: userId }), created: true };
+}
+
+/** Barrio y ciudad salen de Google cuando no se cargaron a mano. Si Google falla, el lugar se guarda igual. */
+async function googleArea(
+  googlePlaceId: string | null | undefined,
+  known: { city?: string | null; zone?: string | null },
+): Promise<{ city: string | null; zone: string | null }> {
+  const area = { city: known.city || null, zone: known.zone || null };
+  if (!googlePlaceId || (area.city && area.zone)) return area;
+  const details = await placeDetails(googlePlaceId);
+  return { city: area.city ?? details?.city ?? null, zone: area.zone ?? details?.zone ?? null };
 }
 
 async function createLegacyVenue(
@@ -312,7 +373,9 @@ export async function updateVenue(
   const parsed = UpdateVenueSchema.parse(input);
   const row = await loadVisibleVenue(venueRef, userId);
   if (!row) throw httpError(404, "Venue not found");
-  if (!isVenueOwner(row, userId)) throw httpError(403, "Forbidden");
+  if (!isVenueOwner(row, userId) && !(await canAdminEdit(row, userId))) {
+    throw httpError(403, "Forbidden");
+  }
 
   const isPlace = (row.kind ?? "address") === "place";
   if (parsed.kind !== undefined && parsed.kind !== row.kind) {
@@ -321,20 +384,23 @@ export async function updateVenue(
     }
   }
   const becomesPlace = !isPlace && parsed.kind === "place";
+  const profile = venueProfileColumns(parsed);
   if (
     !isPlace &&
     !becomesPlace &&
     (parsed.avatarUrl !== undefined ||
       parsed.coverUrl !== undefined ||
       parsed.websiteUrl !== undefined ||
-      parsed.bio !== undefined)
+      parsed.bio !== undefined ||
+      Object.keys(profile).length > 0)
   ) {
     throw httpError(400, "Una dirección suelta no tiene perfil: convertila en lugar primero");
   }
-  assertOwnMedia(userId, parsed.avatarUrl, "La foto del lugar");
-  assertOwnMedia(userId, parsed.coverUrl, "La portada del lugar");
+  // La foto vigente pudo haberla subido el dueño anterior.
+  if (parsed.avatarUrl !== row.avatar_url) assertOwnMedia(userId, parsed.avatarUrl, "La foto del lugar");
+  if (parsed.coverUrl !== row.cover_url) assertOwnMedia(userId, parsed.coverUrl, "La portada del lugar");
 
-  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), ...profile };
   if (parsed.name !== undefined) patch.name = parsed.name;
   if (parsed.address !== undefined) patch.address = parsed.address;
   if (parsed.city !== undefined) patch.city = parsed.city;
@@ -344,7 +410,15 @@ export async function updateVenue(
   if (parsed.coverUrl !== undefined) patch.cover_url = parsed.coverUrl;
   if (parsed.bio !== undefined) patch.bio = parsed.bio;
   if (parsed.websiteUrl !== undefined) patch.website_url = parsed.websiteUrl;
-  if (parsed.googlePlaceId !== undefined) patch.google_place_id = parsed.googlePlaceId;
+  if (parsed.googlePlaceId !== undefined) {
+    patch.google_place_id = parsed.googlePlaceId;
+  } else if (parsed.address !== undefined && (parsed.address || null) !== (row.address || null)) {
+    // El mapa seguiría abriendo la ficha de Google de la dirección anterior.
+    patch.google_place_id = null;
+  }
+  if (parsed.googlePlaceId && parsed.googlePlaceId !== row.google_place_id) {
+    Object.assign(patch, await googleArea(parsed.googlePlaceId, parsed));
+  }
   if (parsed.kind !== undefined) patch.kind = parsed.kind;
 
   if (parsed.slug !== undefined) {
@@ -367,6 +441,9 @@ export async function updateVenue(
     .single();
   if (error?.code === "23505") {
     throw httpError(409, "Ese lugar o su enlace ya existe");
+  }
+  if (error && missingVenueSchema(error)) {
+    throw httpError(503, "Falta aplicar en la base la migración de lugares.");
   }
   if (error || !data) throw new Error(error?.message ?? "No se pudo guardar el lugar");
 
@@ -483,10 +560,7 @@ export async function listVenueOccurrences(
   from: string,
   to: string,
 ): Promise<VenueOccurrenceDto[]> {
-  const row = await loadVenueByRef(venueRef);
-  if (!row || (row.kind ?? "address") !== "place") {
-    throw httpError(404, "Venue not found");
-  }
+  const row = await requirePlace(venueRef);
   // La RPC reevalúa la audiencia con auth.uid(); nunca se confía en p_viewer
   // salvo cuando llama service_role.
   const db = createUserClient(viewer.jwt || env.SUPABASE_ANON_KEY);
@@ -506,10 +580,7 @@ export async function followVenue(
   userId: string,
   venueRef: string,
 ): Promise<{ following: boolean; followersCount: number }> {
-  const row = await loadVenueByRef(venueRef);
-  if (!row || (row.kind ?? "address") !== "place") {
-    throw httpError(404, "Venue not found");
-  }
+  const row = await requirePlace(venueRef);
   if (isVenueOwner(row, userId)) {
     throw httpError(400, "Es tu lugar: no hace falta seguirlo");
   }
@@ -524,10 +595,7 @@ export async function unfollowVenue(
   userId: string,
   venueRef: string,
 ): Promise<{ following: boolean; followersCount: number }> {
-  const row = await loadVenueByRef(venueRef);
-  if (!row || (row.kind ?? "address") !== "place") {
-    throw httpError(404, "Venue not found");
-  }
+  const row = await requirePlace(venueRef);
   const { error } = await createServiceClient()
     .from("venue_follows")
     .delete()
@@ -547,4 +615,22 @@ export async function assertVenueAssignable(
     throw httpError(403, "Esa dirección pertenece a otra persona");
   }
   return row;
+}
+
+export function labelMatchesVenue(
+  row: Pick<VenueRow, "name" | "address">,
+  label: string | null | undefined,
+): boolean {
+  const text = label?.trim();
+  return Boolean(text) && (text === row.name.trim() || text === row.address?.trim());
+}
+
+/** La app móvil y el MCP devuelven el nombre como texto: si no cambió, el evento conserva su lugar. */
+export async function venueMatchesLabel(
+  venueId: string,
+  label: string | null | undefined,
+): Promise<boolean> {
+  if (!label?.trim()) return false;
+  const row = await venueById(venueId);
+  return row ? labelMatchesVenue(row, label) : false;
 }

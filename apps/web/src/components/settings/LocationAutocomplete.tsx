@@ -15,6 +15,7 @@ type LocationAutocompleteProps = {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  onPick?: (suggestion: GooglePlaceSuggestion) => void;
 };
 
 export function LocationAutocomplete({
@@ -23,6 +24,7 @@ export function LocationAutocomplete({
   value,
   onChange,
   placeholder = "Palermo, Buenos Aires",
+  onPick,
 }: LocationAutocompleteProps) {
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -76,6 +78,7 @@ export function LocationAutocomplete({
 
   function pick(suggestion: GooglePlaceSuggestion) {
     onChange(suggestion.label);
+    onPick?.(suggestion);
     setSuggestions([]);
     setOpen(false);
   }

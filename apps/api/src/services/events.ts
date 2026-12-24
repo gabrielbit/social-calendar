@@ -14,7 +14,7 @@ import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
 import { planSchedule } from "./event-schedule.js";
-import { assertVenueAssignable, findOrCreateAddressVenue } from "./venues.js";
+import { assertVenueAssignable, findOrCreateAddressVenue, venueMatchesLabel } from "./venues.js";
 
 export const PublisherSchema = z.object({
   id: z.string().uuid(),
@@ -325,7 +325,9 @@ export async function updateEventSeries(userId: string, eventId: string, input: 
   if (parsed.rrule !== undefined) patch.rrule = parsed.rrule;
   if (parsed.locationMode !== undefined) patch.location_mode = parsed.locationMode;
   if (parsed.locationLabel !== undefined) {
-    patch.venue_id = (await venueIdFromLabel(userId, parsed.locationLabel)) ?? null;
+    const unchanged =
+      existing.venue_id && (await venueMatchesLabel(existing.venue_id as string, parsed.locationLabel));
+    if (!unchanged) patch.venue_id = (await venueIdFromLabel(userId, parsed.locationLabel)) ?? null;
   } else if (parsed.venueId !== undefined) {
     if (parsed.venueId !== null) {
       await assertVenueAssignable(parsed.venueId, [userId, parsed.publisher?.id]);

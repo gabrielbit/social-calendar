@@ -36,6 +36,29 @@ export type LocationMode = z.infer<typeof LocationModeSchema>;
 export const VenueKindSchema = z.enum(["place", "address"]);
 export type VenueKind = z.infer<typeof VenueKindSchema>;
 
+export const VENUE_TYPES = {
+  "sala-de-musica": "Sala de música",
+  teatro: "Teatro",
+  "centro-cultural": "Centro cultural",
+  bar: "Bar",
+  restaurante: "Restaurante",
+  club: "Club",
+  galeria: "Galería",
+  museo: "Museo",
+  cine: "Cine",
+  estudio: "Estudio o taller",
+  libreria: "Librería",
+  "aire-libre": "Espacio al aire libre",
+  otro: "Otro",
+} as const;
+export type VenueType = keyof typeof VENUE_TYPES;
+export const VenueTypeSchema = z.enum(Object.keys(VENUE_TYPES) as [VenueType, ...VenueType[]]);
+
+export function venueTypeLabel(value: string | null | undefined): string | null {
+  if (!value || value === "otro") return null;
+  return Object.hasOwn(VENUE_TYPES, value) ? VENUE_TYPES[value as VenueType] : null;
+}
+
 export const DEFAULT_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 export const SlugSchema = z
@@ -118,11 +141,22 @@ export const CreateVenueSchema = z.object({
   bio: z.string().max(2000).nullable().optional(),
   websiteUrl: z.string().url().nullable().optional(),
   googlePlaceId: z.string().trim().min(1).max(200).nullable().optional(),
+  venueType: VenueTypeSchema.nullable().optional(),
+  instagram: z.string().trim().max(200).nullable().optional(),
+  whatsapp: z.string().trim().max(32).nullable().optional(),
+  email: z.string().trim().max(200).nullable().optional(),
 });
 export type CreateVenueInput = z.infer<typeof CreateVenueSchema>;
 
 export const UpdateVenueSchema = CreateVenueSchema.partial();
 export type UpdateVenueInput = z.infer<typeof UpdateVenueSchema>;
+
+export const VenueClaimSchema = z.object({
+  role: z.string().trim().min(2, "Contanos qué hacés en el lugar").max(80),
+  contact: z.string().trim().min(5, "Dejanos un teléfono o email para confirmar").max(200),
+  message: z.string().trim().max(1000).nullable().optional(),
+});
+export type VenueClaimInput = z.infer<typeof VenueClaimSchema>;
 
 export const SearchQuerySchema = z.object({
   from: z.string().datetime({ offset: true }).optional(),

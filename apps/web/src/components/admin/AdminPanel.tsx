@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   clientApiDelete,
   clientApiGet,
   clientApiPatch,
   clientApiPost,
 } from "@/lib/api-client";
+import { similarPlaces } from "@/lib/similar-places";
 
 type Place = {
   venueId: string;
@@ -17,12 +19,23 @@ type Place = {
   city: string | null;
   zone: string | null;
   websiteUrl: string | null;
+  verified?: boolean;
   eventCount: number;
   watch: boolean;
   lastSyncedAt: string | null;
   lastStatus: string | null;
   lastError: string | null;
   sources: Array<{ id: string; kind: string; url: string; enabled: boolean }>;
+};
+
+type Claim = {
+  id: string;
+  role: string;
+  contact: string;
+  message: string | null;
+  createdAt: string;
+  venue: { id: string; name: string; slug: string | null; address: string | null };
+  claimant: { id: string; name: string; slug: string };
 };
 
 type Criterion = {
@@ -63,6 +76,8 @@ export type AdminOverview = {
   reviews: Review[];
   runs: Run[];
   minConfidence: number;
+  /** Falta si la API publicada es anterior a los reclamos. */
+  claims?: Claim[];
 };
 
 const SOURCE_KINDS = [
@@ -82,6 +97,14 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
   const [adminSlug, setAdminSlug] = useState("");
   const [minConfidence, setMinConfidence] = useState(String(initial.minConfidence));
 
+  const [claimNotes, setClaimNotes] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [mergeTargets, setMergeTargets] = useState<Record<string, string>>({});
+
+  const claims = data.claims ?? [];
+  const loose = data.places.filter((place) => place.kind !== "place");
+  const publicPlaces = data.places.filter((place) => place.kind === "place");
+  const duplicates = useMemo(() => similarPlaces(data.places), [data.places]);
   const watched = useMemo(() => data.places.filter((place) => place.watch).length, [data.places]);
 
   async function reload() {
@@ -138,6 +161,56 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
 
       <section className="space-y-4">
         <div>
+          <h2 className="text-lg font-semibold text-ink">Pedidos para administrar lugares</h2>
+          <p className="page-lede">Si aprobás, esa persona pasa a controlar el perfil y el lugar queda verificado.</p>
+        </div>
+        {claims.length === 0 ? <p className="text-sm text-ink-muted">No hay pedidos pendientes.</p> : null}
+        {claims.map((claim) => (
+          <article key={claim.id} className="card space-y-3">
+            <div>
+              <h3 className="font-medium text-ink">
+                {claim.venue.slug ? (
+                  <Link href={`/l/${claim.venue.slug}`} className="hover:text-accent-300">{claim.venue.name}</Link>
+                ) : claim.venue.name}
+              </h3>
+              <p className="text-sm text-ink-muted">
+                Lo pide <Link href={`/a/${claim.claimant.slug}`} className="text-ink hover:text-accent-300">{claim.claimant.name}</Link>
+                {" · "}{claim.role}{" · "}{claim.contact}
+              </p>
+              {claim.message ? <p className="mt-1 break-words text-sm text-ink-muted">«{claim.message}»</p> : null}
+            </div>
+            <input
+              className="input-field"
+              aria-label="Nota para quien lo pidió"
+              placeholder="Nota para quien lo pidió (opcional)"
+              maxLength={500}
+              value={claimNotes[claim.id] ?? ""}
+              onChange={(e) => setClaimNotes((current) => ({ ...current, [claim.id]: e.target.value }))}
+            />
+            <div className="flex gap-2">
+              {(["approve", "reject"] as const).map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  className={action === "approve" ? "btn-primary" : "btn-secondary"}
+                  disabled={Boolean(busy)}
+                  onClick={() => void run(`${action}-${claim.id}`, async () => {
+                    await clientApiPost(`/admin/claims/${claim.id}`, {
+                      action,
+                      note: claimNotes[claim.id]?.trim() || undefined,
+                    });
+                  })}
+                >
+                  {action === "approve" ? "Aprobar" : "Rechazar"}
+                </button>
+              ))}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="space-y-4">
+        <div>
           <h2 className="text-lg font-semibold text-ink">Lugares</h2>
           <p className="page-lede">Marcá cuáles tiene que mantener al día el agente. Cada lugar necesita al menos una URL fuente.</p>
         </div>
@@ -165,18 +238,73 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
           <button type="submit" className="btn-accent sm:col-span-2" disabled={Boolean(busy)}>Agregar lugar</button>
         </form>
 
+        {loose.length > 0 ? (
+          <div className="card space-y-3">
+            <p className="text-pretty text-sm text-ink-muted">
+              {loose.length === 1 ? "Hay 1 dirección sin perfil." : `Hay ${loose.length} direcciones sin perfil.`}
+              {" "}Al convertirlas en lugares tienen página propia, se pueden seguir y aparecen en Explorar.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={Boolean(busy)}
+                onClick={() => setSelected(selected.size === loose.length ? new Set() : new Set(loose.map((place) => place.venueId)))}
+              >
+                {selected.size === loose.length ? "Quitar selección" : "Seleccionar todas"}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={Boolean(busy) || selected.size === 0}
+                onClick={() => void run("promote", async () => {
+                  await clientApiPost("/admin/places/promote", { venueIds: [...selected] });
+                  setSelected(new Set());
+                })}
+              >
+                Convertir en lugares{selected.size > 0 ? ` (${selected.size})` : ""}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="space-y-3">
           {data.places.map((place) => {
+            const twin = duplicates.get(place.venueId);
+            const mergeInto = publicPlaces.find((other) => other.venueId === mergeTargets[place.venueId]);
             const draft = sourceDrafts[place.venueId] ?? { kind: "agenda", url: "" };
             return (
               <article key={place.venueId} className="card space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-medium text-ink">{place.name}</h3>
+                    <h3 className="flex flex-wrap items-center gap-2 font-medium text-ink">
+                      {place.kind === "place" && place.slug ? (
+                        <Link href={`/l/${place.slug}`} className="hover:text-accent-300">{place.name}</Link>
+                      ) : (
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`Seleccionar ${place.name}`}
+                            checked={selected.has(place.venueId)}
+                            disabled={Boolean(busy)}
+                            onChange={(event) => {
+                              const next = new Set(selected);
+                              if (event.target.checked) next.add(place.venueId);
+                              else next.delete(place.venueId);
+                              setSelected(next);
+                            }}
+                          />
+                          {place.name}
+                        </label>
+                      )}
+                      <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                        {place.kind !== "place" ? "Dirección" : place.verified ? "Verificado" : "Lugar"}
+                      </span>
+                    </h3>
                     <p className="text-sm text-ink-muted">
                       {[place.address, place.zone, place.city].filter(Boolean).join(" · ") || "Sin dirección"}
                       {" · "}
-                      {place.eventCount} eventos
+                      {place.eventCount} eventos del catálogo
                     </p>
                     {place.lastStatus ? (
                       <p className="mt-1 text-xs text-ink-faint">
@@ -245,6 +373,39 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
                   />
                   <button type="submit" className="btn-secondary" disabled={Boolean(busy)}>Sumar fuente</button>
                 </form>
+
+                {twin ? <p className="text-sm text-accent-300">Puede ser el mismo lugar que {twin.name}.</p> : null}
+                {place.verified ? null : <details className="text-sm text-ink-muted" open={twin ? true : undefined}>
+                  <summary className="cursor-pointer hover:text-ink">Unir con otro lugar</summary>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <select
+                      className="input-field"
+                      aria-label={`Lugar que reemplaza a ${place.name}`}
+                      value={mergeTargets[place.venueId] ?? ""}
+                      onChange={(e) => setMergeTargets((current) => ({ ...current, [place.venueId]: e.target.value }))}
+                    >
+                      <option value="">Elegí el lugar que queda</option>
+                      {publicPlaces.filter((other) => other.venueId !== place.venueId).map((other) => (
+                        <option key={other.venueId} value={other.venueId}>{other.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn-secondary shrink-0"
+                      disabled={Boolean(busy) || !mergeInto}
+                      onClick={() => {
+                        if (!mergeInto) return;
+                        const text = `Los eventos, seguidores y fuentes de «${place.name}» pasan a «${mergeInto.name}», y «${place.name}» se borra. No se puede deshacer.`;
+                        if (!window.confirm(text)) return;
+                        void run(`merge-${place.venueId}`, async () => {
+                          await clientApiPost(`/admin/places/${place.venueId}/merge`, { intoVenueId: mergeInto.venueId });
+                        });
+                      }}
+                    >
+                      Unir
+                    </button>
+                  </div>
+                </details>}
               </article>
             );
           })}
