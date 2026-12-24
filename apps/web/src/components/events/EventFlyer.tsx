@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeft, ChevronLeft, ChevronRight, Expand, Images, X } from "lucide-react";
-import { VERTICAL_RATIO, useFlyerRatio } from "@/lib/flyer-ratio";
+import { flyerGoesBeside, useFlyerRatio } from "@/lib/flyer-ratio";
 import { cn } from "@/lib/utils";
 
 /** Textura estable derivada del título, para eventos sin flyer. */
@@ -36,7 +36,7 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
   const hasImages = images.length > 0;
   const multiple = images.length > 1;
   const measuring = hasImages && ratio === null;
-  const vertical = ratio !== null && ratio > VERTICAL_RATIO;
+  const vertical = flyerGoesBeside(ratio);
 
   const next = useCallback(() => setIndex((i) => (i + 1) % images.length), [images.length]);
   const prev = useCallback(
