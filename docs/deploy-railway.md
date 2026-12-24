@@ -39,9 +39,9 @@ Railway → servicio API → **Settings**:
 
 ## Migraciones
 
-Vercel publica la web y no toca la base. Las migraciones corren en el servicio API de Railway, antes de arrancar el proceso nuevo (`preDeployCommand`).
+Vercel publica la web y no toca la base. Las migraciones corren en el servicio API de Railway: primero en el pre-deploy, y otra vez al arrancar el proceso por si el servicio no lee `railway.api.toml`.
 
-Si `DATABASE_URL` falta o una migración falla, el deploy de la API se detiene y no pasa tráfico al código nuevo.
+Si `DATABASE_URL` está y una migración falla, el deploy de la API se detiene. Si `DATABASE_URL` falta, la API arranca igual y el admin sigue sin las tablas nuevas.
 
 La primera vez, si la base ya tenía esquema pero no historial, el migrador marca como aplicadas las migraciones que ya están y corre solo las pendientes.
 

@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { baselineVersions, listMigrationFiles, pendingMigrations } from "../migrate/plan.js";
+import { resolveDatabaseUrl } from "../migrate/run.js";
 import { MIGRATION_SENTINELS } from "../migrate/sentinels.js";
 
 const files = listMigrationFiles([
@@ -44,6 +45,26 @@ describe("plan de migraciones", () => {
         "20261224120000": true,
       }),
     ).toThrow(/migración anterior/);
+  });
+
+  it("lee DATABASE_URL o un alias de Postgres", () => {
+    const previous = {
+      DATABASE_URL: process.env.DATABASE_URL,
+      SUPABASE_DB_URL: process.env.SUPABASE_DB_URL,
+      POSTGRES_URL: process.env.POSTGRES_URL,
+      DATABASE_PRIVATE_URL: process.env.DATABASE_PRIVATE_URL,
+    };
+    delete process.env.DATABASE_URL;
+    delete process.env.SUPABASE_DB_URL;
+    delete process.env.POSTGRES_URL;
+    delete process.env.DATABASE_PRIVATE_URL;
+    expect(resolveDatabaseUrl()).toBeNull();
+    process.env.POSTGRES_URL = "postgres://example";
+    expect(resolveDatabaseUrl()).toBe("postgres://example");
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   it("cada archivo de supabase/migrations tiene sentinel", () => {

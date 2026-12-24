@@ -18,8 +18,18 @@ function migrationsDir(): string {
   return resolve(here, "../../../../supabase/migrations");
 }
 
+export function resolveDatabaseUrl(): string | null {
+  return (
+    process.env.DATABASE_URL ??
+    process.env.SUPABASE_DB_URL ??
+    process.env.POSTGRES_URL ??
+    process.env.DATABASE_PRIVATE_URL ??
+    null
+  );
+}
+
 function databaseUrl(): string {
-  const url = process.env.DATABASE_URL ?? process.env.SUPABASE_DB_URL;
+  const url = resolveDatabaseUrl();
   if (!url) {
     throw new Error(
       "Falta DATABASE_URL. En Railway, pegá la URI de Postgres de Supabase (modo sesión o conexión directa) en el servicio de la API.",
