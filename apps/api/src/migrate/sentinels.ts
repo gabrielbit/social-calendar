@@ -32,4 +32,5 @@ export const MIGRATION_SENTINELS: Record<string, string> = {
   "20261224140000":
     "select exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'calendar_connections' and column_name = 'sync_going')",
   "20261224180000": "select to_regclass('public.venue_claims') is not null",
+  "20261224200000": "select to_regclass('public.catalog_event_links') is not null",
 };

@@ -215,8 +215,13 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     try {
       await assertAdmin(request.user.id);
       const { reviewId } = z.object({ reviewId: z.string().uuid() }).parse(request.params);
-      const { action } = z.object({ action: z.enum(["publish", "dismiss"]) }).parse(request.body);
-      return await resolveCatalogReview(reviewId, action, request.user.id);
+      const { action, eventId } = z
+        .object({
+          action: z.enum(["publish", "dismiss", "link"]),
+          eventId: z.string().uuid().optional(),
+        })
+        .parse(request.body);
+      return await resolveCatalogReview(reviewId, action, request.user.id, eventId);
     } catch (error) {
       return handleRouteError(reply, error);
     }

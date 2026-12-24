@@ -91,21 +91,43 @@ export type CatalogExistingEvent = {
   startsAt: string;
   endsAt: string;
   venueId: string | null;
+  venueName?: string | null;
+  descriptionHtml?: string | null;
   siteUrl?: string | null;
   ticketsUrl?: string | null;
   coverImageUrl?: string | null;
   priceLabel?: string | null;
+  authorId?: string | null;
+  authorName?: string | null;
+  authorSlug?: string | null;
+  allDay?: boolean;
+  timezone?: string | null;
+  occurrenceId?: string | null;
+  linkedSourceUrls?: string[] | null;
+};
+
+export type CatalogMatchCandidate = {
+  event: CatalogExistingEvent;
+  reasons: string[];
+  score: number;
 };
 
 export type CatalogMatchResult =
   | { kind: "none" }
-  | { kind: "one"; event: CatalogExistingEvent }
-  | { kind: "ambiguous"; events: CatalogExistingEvent[] };
+  | { kind: "one"; event: CatalogExistingEvent; reasons: string[]; candidates: CatalogMatchCandidate[] }
+  | { kind: "ambiguous"; events: CatalogExistingEvent[]; candidates: CatalogMatchCandidate[] };
 
 export type CatalogReviewDecision = {
   review: boolean;
   reasons: string[];
 };
+
+export type CatalogSyncAction =
+  | { kind: "review"; reasons: string[]; candidates: CatalogMatchCandidate[]; existingEventId: string | null }
+  | { kind: "link"; event: CatalogExistingEvent }
+  | { kind: "update"; event: CatalogExistingEvent }
+  | { kind: "unchanged"; event: CatalogExistingEvent }
+  | { kind: "create" };
 
 const TITLE_STOPWORDS = new Set(["de", "del", "la", "el", "los", "las", "y", "en", "the", "a"]);
 
@@ -143,6 +165,164 @@ export function sameCatalogDay(a: string, b: string, timezone = DEFAULT_TIMEZONE
   return format.format(new Date(a)) === format.format(new Date(b));
 }
 
+export function catalogPlainText(value: string | null | undefined): string {
+  return (value ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function catalogDescriptionSimilarity(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): number {
+  return catalogTitleSimilarity(catalogPlainText(a), catalogPlainText(b));
+}
+
+const GENERIC_PATH = /^(?:\/|\/agenda|\/eventos|\/events|\/programacion|\/programación|\/shows)?\/?$/i;
+const ALIGNED_MINUTES = 45;
+const UNSURE_MINUTES = 90;
+
+export function normalizeCatalogUrl(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    url.hash = "";
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    return `${url.protocol}//${url.host.toLowerCase()}${path}${url.search}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isGenericCatalogUrl(value: string | null | undefined, sourceUrl?: string | null): boolean {
+  const normalized = normalizeCatalogUrl(value);
+  if (!normalized) return true;
+  if (sourceUrl && normalizeCatalogUrl(sourceUrl) === normalized) return true;
+  try {
+    const url = new URL(value!.trim());
+    return GENERIC_PATH.test(url.pathname.replace(/\/+$/, "") || "/");
+  } catch {
+    return true;
+  }
+}
+
+function catalogMinutesApart(a: string, b: string): number {
+  return Math.abs(Date.parse(a) - Date.parse(b)) / 60_000;
+}
+
+function catalogPlaceRelation(
+  candidate: CatalogCandidate,
+  event: CatalogExistingEvent,
+  venueId: string | null,
+): "same" | "unknown" | "different" {
+  if (venueId && event.venueId) return event.venueId === venueId ? "same" : "different";
+  if (candidate.venueName && event.venueName) {
+    return catalogTitleSimilarity(candidate.venueName, event.venueName) >= 0.6 ? "same" : "different";
+  }
+  if (venueId && !event.venueId) return "unknown";
+  return "unknown";
+}
+
+function catalogLinkMatch(candidate: CatalogCandidate, event: CatalogExistingEvent): string | null {
+  const candidateTickets = normalizeCatalogUrl(candidate.ticketsUrl);
+  const eventTickets = normalizeCatalogUrl(event.ticketsUrl);
+  if (candidateTickets && eventTickets && candidateTickets === eventTickets) {
+    return "Mismo enlace de entradas";
+  }
+
+  const eventLinks = [
+    event.ticketsUrl,
+    event.siteUrl,
+    ...(event.linkedSourceUrls ?? []),
+  ]
+    .map((url) => normalizeCatalogUrl(url))
+    .filter((url): url is string => Boolean(url));
+
+  const specificCandidate = [candidate.ticketsUrl, candidate.siteUrl, candidate.sourceUrl].filter(
+    (url) => url && !isGenericCatalogUrl(url, candidate.sourceUrl === url ? null : candidate.sourceUrl),
+  );
+  for (const raw of specificCandidate) {
+    const key = normalizeCatalogUrl(raw);
+    if (key && eventLinks.includes(key) && !isGenericCatalogUrl(raw, candidate.sourceUrl)) {
+      return "Mismo enlace de la fecha";
+    }
+  }
+  return null;
+}
+
+type ScoredMatch = CatalogMatchCandidate & {
+  unequivocal: boolean;
+};
+
+function scoreCatalogMatch(
+  candidate: CatalogCandidate,
+  event: CatalogExistingEvent,
+  venueId: string | null,
+): ScoredMatch | null {
+  if (!candidate.startsAt) return null;
+  const timezone = candidate.timezone || event.timezone || DEFAULT_TIMEZONE;
+  const place = catalogPlaceRelation(candidate, event, venueId);
+  if (place === "different") return null;
+
+  const minutes = catalogMinutesApart(candidate.startsAt, event.startsAt);
+  const sameDay = sameCatalogDay(candidate.startsAt, event.startsAt, timezone);
+  const bothAllDay = Boolean(candidate.allDay && event.allDay);
+  const midnightCross = !sameDay && minutes <= ALIGNED_MINUTES;
+  if (!sameDay && !midnightCross) return null;
+
+  const timeAligned = bothAllDay || minutes <= ALIGNED_MINUTES;
+  const timeUnsure = !timeAligned && minutes <= UNSURE_MINUTES;
+  if (!timeAligned && !timeUnsure) return null;
+
+  const titleSimilarity = catalogTitleSimilarity(candidate.title, event.title);
+  const descriptionSimilarity = catalogDescriptionSimilarity(candidate.descriptionHtml, event.descriptionHtml);
+  const linkReason = catalogLinkMatch(candidate, event);
+  const hasDescriptions =
+    catalogPlainText(candidate.descriptionHtml).length >= 24 && catalogPlainText(event.descriptionHtml).length >= 24;
+  const descriptionContradicts = hasDescriptions && descriptionSimilarity < 0.2 && titleSimilarity < 0.9;
+
+  // La semejanza de texto o de descripción no alcanza sola: hace falta título o un enlace de esa fecha.
+  const titleSupports = titleSimilarity >= 0.5;
+  if (!titleSupports && !linkReason) return null;
+  if (descriptionSimilarity >= 0.7 && titleSimilarity < 0.5 && !linkReason) return null;
+
+  const reasons: string[] = [];
+  if (sameDay || midnightCross) reasons.push("Misma fecha");
+  if (timeAligned) reasons.push(bothAllDay ? "Mismo día completo" : "Horario cercano");
+  else reasons.push("Horario distinto");
+  if (place === "same") reasons.push("Mismo lugar");
+  if (titleSimilarity >= 0.75) reasons.push("Título parecido");
+  else if (titleSimilarity >= 0.5) reasons.push("Título parcialmente parecido");
+  if (hasDescriptions && descriptionSimilarity >= 0.5) reasons.push("Descripción parecida");
+  if (descriptionContradicts) reasons.push("Descripción distinta");
+  if (linkReason) reasons.push(linkReason);
+
+  const score =
+    titleSimilarity * 0.45 +
+    descriptionSimilarity * 0.15 +
+    (linkReason ? 0.25 : 0) +
+    (timeAligned ? 0.15 : 0) +
+    (place === "same" ? 0.1 : 0);
+
+  const identity =
+    (titleSimilarity >= 0.75 || (Boolean(linkReason) && titleSimilarity >= 0.4) || (titleSimilarity >= 0.6 && descriptionSimilarity >= 0.5)) &&
+    !descriptionContradicts;
+  const unequivocal = timeAligned && place !== "unknown" && identity && (titleSimilarity >= 0.6 || Boolean(linkReason));
+
+  if (!unequivocal && titleSimilarity < 0.5 && !linkReason) return null;
+  if (!unequivocal && descriptionContradicts && titleSimilarity < 0.75) return null;
+
+  return { event, reasons, score, unequivocal };
+}
+
 export function matchCatalogEvent(
   candidate: CatalogCandidate,
   existing: CatalogExistingEvent[],
@@ -151,23 +331,67 @@ export function matchCatalogEvent(
   if (!candidate.title || !candidate.startsAt) return { kind: "none" };
 
   const scored = existing
-    .filter((event) => (venueId ? event.venueId === venueId : true))
-    .map((event) => {
-      const sameDay = sameCatalogDay(candidate.startsAt!, event.startsAt, candidate.timezone);
-      const hoursApart =
-        Math.abs(Date.parse(candidate.startsAt!) - Date.parse(event.startsAt)) / 3_600_000;
-      const similarity = catalogTitleSimilarity(candidate.title, event.title);
-      const closeInTime = sameDay || hoursApart <= 3;
-      return { event, similarity, closeInTime };
-    })
-    .filter((row) => row.closeInTime && row.similarity >= 0.6)
-    .sort((a, b) => b.similarity - a.similarity);
+    .map((event) => scoreCatalogMatch(candidate, event, venueId))
+    .filter((row): row is ScoredMatch => Boolean(row))
+    .sort((a, b) => b.score - a.score || b.event.startsAt.localeCompare(a.event.startsAt));
 
   if (scored.length === 0) return { kind: "none" };
-  if (scored.length === 1 || scored[0]!.similarity - scored[1]!.similarity >= 0.25) {
-    return { kind: "one", event: scored[0]!.event };
+
+  const candidates = scored.map(({ event, reasons, score }) => ({ event, reasons, score }));
+  const best = scored[0]!;
+  const second = scored[1];
+  const uniqueBest = !second || best.score - second.score >= 0.18 || !second.unequivocal;
+
+  if (best.unequivocal && uniqueBest) {
+    return { kind: "one", event: best.event, reasons: best.reasons, candidates };
   }
-  return { kind: "ambiguous", events: scored.map((row) => row.event) };
+
+  return {
+    kind: "ambiguous",
+    events: candidates.map((row) => row.event),
+    candidates,
+  };
+}
+
+export function catalogOwnedAuthor(authorId: string | null | undefined, catalogAuthorIds: Iterable<string>): boolean {
+  if (!authorId) return false;
+  return new Set(catalogAuthorIds).has(authorId);
+}
+
+export function decideCatalogSyncAction(
+  candidate: CatalogCandidate,
+  match: CatalogMatchResult,
+  review: CatalogReviewDecision,
+  catalogAuthorIds: Iterable<string>,
+): CatalogSyncAction {
+  const candidates = match.kind === "none" ? [] : match.candidates;
+  if (match.kind === "ambiguous" || review.review) {
+    const reasons = [...review.reasons];
+    if (match.kind === "ambiguous" && !reasons.includes("ambiguous_match")) reasons.push("ambiguous_match");
+    if (match.kind !== "none") {
+      for (const reason of match.candidates[0]?.reasons ?? []) {
+        if (!reasons.includes(reason)) reasons.push(reason);
+      }
+    }
+    return {
+      kind: "review",
+      reasons,
+      candidates,
+      existingEventId: match.kind === "one" && catalogOwnedAuthor(match.event.authorId, catalogAuthorIds) ? match.event.id : null,
+    };
+  }
+
+  if (match.kind === "one") {
+    if (catalogOwnedAuthor(match.event.authorId, catalogAuthorIds)) {
+      if (!catalogCandidateChanged(candidate, match.event) && !candidate.cancelled) {
+        return { kind: "unchanged", event: match.event };
+      }
+      return { kind: "update", event: match.event };
+    }
+    return { kind: "link", event: match.event };
+  }
+
+  return { kind: "create" };
 }
 
 export function catalogCandidateChanged(

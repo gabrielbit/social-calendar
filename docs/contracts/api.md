@@ -19,6 +19,7 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/admin/places/:venueId/merge` | Une una ficha repetida dentro de otra (`intoVenueId`) y borra la primera |
 | POST | `/api/admin/claims/:claimId` | Aprueba o rechaza un reclamo (`action`: `approve` o `reject`, `note` opcional) |
 | POST | `/api/admin/sync` | Corre la actualización ahora |
+| POST | `/api/admin/reviews/:reviewId` | Resuelve un hallazgo (`action`: `publish`, `dismiss` o `link`; `eventId` si se elige el original) |
 | PATCH | `/api/admin/criteria` | Edita criterios de revisión |
 | POST | `/api/admin/users` | Suma un admin por slug |
 
