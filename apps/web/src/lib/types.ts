@@ -133,6 +133,7 @@ export type ExploreResult = {
   tag_slugs: string[];
   venue_name?: string | null;
   venue_slug?: string | null;
+  memory_label?: "Marcaste Voy" | "Lo guardaste" | "Lo reposteaste" | null;
 };
 
 export type HomeCalendarEvent = ExploreResult & {

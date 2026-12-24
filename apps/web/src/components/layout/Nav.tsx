@@ -6,6 +6,7 @@ import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { SignInLink } from "@/components/layout/SignInLink";
+import { HeaderSearch } from "@/components/layout/HeaderSearch";
 import { profileMediaUrl } from "@/lib/profile-media";
 
 function googleAvatarUrl(user: {
@@ -61,10 +62,11 @@ export async function Nav() {
           <span className="text-sm font-medium text-ink">Agenda</span>
         </Link>
 
-        <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:gap-2">
+        <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:flex-1 sm:justify-end sm:gap-2">
           <Suspense>
             <NavLinks profile={profile} signedIn={Boolean(user)} />
           </Suspense>
+          <HeaderSearch />
           {user ? (
             <div className="flex items-center gap-1">
               <NotificationBell userId={user.id} />

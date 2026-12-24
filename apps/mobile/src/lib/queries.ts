@@ -182,18 +182,34 @@ export async function searchPeople(query: string) {
   return (data ?? []) as { id: string; slug: string; display_name: string; is_private: boolean }[];
 }
 
-export async function searchPlans(query: string) {
+export async function searchPlans(query: string, when: "upcoming" | "past" = "upcoming") {
   if (usingDemo) {
-    return demoSocial().events.filter((event) => event.title.toLowerCase().includes(query.toLowerCase()));
+    const now = Date.now();
+    return demoSocial().events.filter((event) => {
+      const matches = event.title.toLowerCase().includes(query.toLowerCase());
+      const past = Date.parse(event.ends_at) <= now;
+      return matches && (when === "past" ? past : !past);
+    });
   }
   const db = getSupabase();
+  const now = Date.now();
+  const past = when === "past";
   const { data, error } = await db.rpc("search_plans", {
     p_query: query,
-    p_from: new Date().toISOString(),
-    p_to: query ? "infinity" : new Date(Date.now() + 90 * 86400000).toISOString(),
+    p_from: past ? new Date(now - 730 * 86400000).toISOString() : new Date(now).toISOString(),
+    p_to: query ? "infinity" : past ? new Date(now).toISOString() : new Date(now + 90 * 86400000).toISOString(),
     p_tag: "",
     p_zone: "",
   });
   if (error) throw new Error(error.message);
-  return (data ?? []) as { occurrence_id: string; title: string; starts_at: string; timezone: string; all_day: boolean; author_slug: string; author_name: string }[];
+  const rows = (data ?? []) as { occurrence_id: string; title: string; starts_at: string; timezone: string; all_day: boolean; author_slug: string; author_name: string; venue_name?: string | null }[];
+  return past ? [...rows].reverse() : rows;
+}
+
+export async function searchPlaces(query: string) {
+  if (usingDemo) return [];
+  const db = getSupabase();
+  const { data, error } = await db.rpc("search_places", { p_query: query, p_zone: "" });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as { id: string; slug: string; name: string; zone: string | null; address: string | null }[];
 }

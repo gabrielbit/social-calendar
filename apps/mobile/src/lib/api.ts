@@ -33,7 +33,7 @@ async function request<T>(method: string, path: string, json?: unknown): Promise
       typeof parsed === "object" && parsed && "error" in parsed
         ? String((parsed as { error: string }).error)
         : "No se pudo completar la acción.";
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status, payload: parsed });
   }
   return parsed as T;
 }

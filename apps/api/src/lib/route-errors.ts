@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RepostMatchRequiredError } from "../services/event-repost-matches.js";
 
 type ReplyLike = {
   code: (status: number) => { send: (body: unknown) => unknown };
@@ -9,6 +10,15 @@ export function handleRouteError(reply: ReplyLike, error: unknown) {
     return reply.code(400).send({
       error: error.issues.map((issue) => issue.message).join("; "),
       statusCode: 400,
+    });
+  }
+
+  if (error instanceof RepostMatchRequiredError) {
+    return reply.code(409).send({
+      error: error.message,
+      statusCode: 409,
+      code: error.code,
+      matches: error.matches,
     });
   }
 

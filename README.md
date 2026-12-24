@@ -66,8 +66,11 @@ En terminales separadas:
 pnpm dev:web      # http://localhost:3000
 pnpm dev:api      # http://localhost:3001
 pnpm dev:worker   # loop outbox cada 15s
+pnpm dev:ai       # vectores locales en http://localhost:8000
 pnpm dev:mobile   # Expo: iOS y Android
 ```
+
+La búsqueda semántica necesita el servicio de IA. Si el modelo no está, Explorar sigue encontrando planes por texto. Configuración y reindexación: [docs/search.md](./docs/search.md).
 
 Modo cron (un pase y salir, útil en Railway):
 
@@ -80,6 +83,7 @@ pnpm --filter @agenda/worker start -- --once
 ```bash
 pnpm typecheck
 pnpm test:unit    # domain + api + worker
+pnpm test:ai      # modelo local de embeddings
 ```
 
 ## Variables de entorno
@@ -97,6 +101,9 @@ pnpm test:unit    # domain + api + worker
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |
 | `WORKER_BATCH_SIZE` | worker | Jobs por pase (default 10) |
+| `AI_SERVICE_URL` | api, worker | Servicio local de IA y embeddings (default `http://localhost:8000`) |
+| `AI_INTERNAL_TOKEN` | api, worker, ai | Token interno para `/v1/turns` y `/v1/embeddings` |
+| `SEARCH_INDEX_BATCH_SIZE` | worker | Eventos por lote de embeddings (default 8, máximo 32) |
 
 ## Migraciones
 
@@ -118,6 +125,8 @@ Procesa la tabla `outbox_jobs`:
 - **`google_sync_create|update|delete`** — stub de sync Google Calendar (tokens cifrados AES-256-GCM)
 - **`send_reminder_email`** — stub que loguea el envío
 - **`birthday_reminders_scan`** — consulta cumpleaños de la red y encola recordatorios agrupados
+- **`index_event_search`** — actualiza el índice híbrido de un evento (texto ahora, vector con el modelo local)
+- **`search_index_backfill`** — recorre por lotes el histórico o los documentos sin vector vigente
 
 Despliegue Railway: ver `apps/worker/railway.toml`. Para cron, programar `node dist/index.js --once`.
 
@@ -139,6 +148,8 @@ Ver `SPEC.md` para el detalle completo.
 - [docs/MCP.md](./docs/MCP.md) — agentes vía MCP y OAuth
 - [docs/adr/](./docs/adr/) — decisiones de arquitectura
 - [docs/contracts/api.md](./docs/contracts/api.md) — contrato REST
+- [docs/search.md](./docs/search.md) — configuración y reindexación de la búsqueda
+- [docs/permissions.md](./docs/permissions.md) — permisos de lectura, incluida `search_events`
 
 ## CI
 

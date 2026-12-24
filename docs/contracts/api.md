@@ -19,6 +19,7 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/admin/places/:venueId/merge` | Une una ficha repetida dentro de otra (`intoVenueId`) y borra la primera |
 | POST | `/api/admin/claims/:claimId` | Aprueba o rechaza un reclamo (`action`: `approve` o `reject`, `note` opcional) |
 | POST | `/api/admin/sync` | Corre la actualización ahora |
+| POST | `/api/admin/reviews/:reviewId` | Resuelve un hallazgo (`action`: `publish`, `dismiss` o `link`; `eventId` si se elige el original) |
 | PATCH | `/api/admin/criteria` | Edita criterios de revisión |
 | POST | `/api/admin/users` | Suma un admin por slug |
 
@@ -42,10 +43,17 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| POST | `/api/events` | Crear evento + ocurrencias |
+| POST | `/api/events/repost-matches` | Coincidencias vigentes que se pueden difundir antes de crear |
+| POST | `/api/events` | Crear evento + ocurrencias. Si hay originales para difundir y no llega `independent: true`, responde 409 con `matches` y no crea ni repostea |
 | PATCH | `/api/events/:eventId` | Actualizar evento |
 | POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia |
 | GET | `/api/agendas/:agendaId/occurrences` | Ocurrencias compuestas (`from`, `to`) |
+
+## Búsqueda
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/api/search` | Busca fechas legibles por texto e, si el modelo local responde, por similitud. `q`, `when` (`upcoming` o `past`), `from`, `to`, `timezone`, `zone`, `tag` y `limit`. Interpreta expresiones como «el mes pasado» en `timezone` (por defecto `America/Argentina/Buenos_Aires`). Los filtros explícitos prevalecen. Con sesión, entre resultados relevantes prioriza «Marcaste Voy», «Lo guardaste» y «Lo reposteaste». Sin sesión no personaliza. Responde `Cache-Control: private, no-store`. Si el modelo no está, sigue la búsqueda textual. |
 
 ## Comunidad
 
@@ -88,6 +96,8 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 - `google_sync_create|update|delete`
 - `send_reminder_email`
 - `birthday_reminders_scan`
+- `index_event_search`
+- `search_index_backfill`
 
 ## Lugares
 

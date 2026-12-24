@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createServiceClient } from "../lib/supabase.js";
 import { changeFollow } from "../services/community.js";
 import { createEvent, updateEvent } from "../services/events.js";
+import { RepostMatchRequiredError } from "../services/event-repost-matches.js";
 import { getOwnerProfile } from "../services/profiles.js";
 import { asDescriptionHtml, defaultEndsAt, toOffsetDateTime } from "./dates.js";
 import { decodeEventImage, downloadEventImage, resolveCoverImage, uploadEventImage } from "./media.js";
@@ -70,7 +71,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "create_event",
     description:
-      "Crea un plan publicado. Pedí título, inicio y lugar (o locationMode=online). Podés adjuntar imagen con imageUrl o imageBase64. Si no mandás fin, dura 2 horas.",
+      "Crea un plan publicado. Pedí título, inicio y lugar (o locationMode=online). Podés adjuntar imagen con imageUrl o imageBase64. Si no mandás fin, dura 2 horas. Si hay un original vigente parecido, no crea ni repostea: devuelve coincidencias para que la persona elija difundir o publicar como otro evento. Mandá independent=true solo si confirma que es otro evento.",
     scope: "events:write",
     inputSchema: {
       type: "object",
@@ -94,6 +95,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         priceLabel: { type: "string" },
         siteUrl: { type: "string" },
         ticketsUrl: { type: "string" },
+        independent: {
+          type: "boolean",
+          description: "true solo si la persona confirmó que es otro evento y no un original para difundir.",
+        },
       },
       required: ["title", "startsAt"],
       additionalProperties: false,
@@ -435,38 +440,54 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
       imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
       imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
     });
-    const result = await createEvent(
-      userId,
-      {
-        title: String(args.title ?? ""),
-        startsAt,
-        endsAt,
-        allDay,
-        timezone,
-        locationMode,
-        locationLabel: typeof args.locationLabel === "string" ? args.locationLabel : undefined,
-        onlineUrl: typeof args.onlineUrl === "string" ? args.onlineUrl : undefined,
-        descriptionHtml: asDescriptionHtml(typeof args.description === "string" ? args.description : undefined),
-        visibility:
-          args.visibility === "private" || args.visibility === "shared" || args.visibility === "public"
-            ? args.visibility
-            : publisher.isPrivate
-              ? "shared"
-              : "public",
-        rrule: typeof args.rrule === "string" ? args.rrule : undefined,
-        coverImageUrl,
-        isFree: Boolean(args.isFree),
-        priceLabel: typeof args.priceLabel === "string" ? args.priceLabel : undefined,
-        siteUrl: typeof args.siteUrl === "string" ? args.siteUrl : undefined,
-        ticketsUrl: typeof args.ticketsUrl === "string" ? args.ticketsUrl : undefined,
-        editorialStatus: "published",
-        language: "es",
-        galleryUrls: [],
-        tagSlugs: [],
-        linkedBirthday: false,
-      },
-      publisher,
-    );
+    let result;
+    try {
+      result = await createEvent(
+        userId,
+        {
+          title: String(args.title ?? ""),
+          startsAt,
+          endsAt,
+          allDay,
+          timezone,
+          locationMode,
+          locationLabel: typeof args.locationLabel === "string" ? args.locationLabel : undefined,
+          onlineUrl: typeof args.onlineUrl === "string" ? args.onlineUrl : undefined,
+          descriptionHtml: asDescriptionHtml(typeof args.description === "string" ? args.description : undefined),
+          visibility:
+            args.visibility === "private" || args.visibility === "shared" || args.visibility === "public"
+              ? args.visibility
+              : publisher.isPrivate
+                ? "shared"
+                : "public",
+          rrule: typeof args.rrule === "string" ? args.rrule : undefined,
+          coverImageUrl,
+          isFree: Boolean(args.isFree),
+          priceLabel: typeof args.priceLabel === "string" ? args.priceLabel : undefined,
+          siteUrl: typeof args.siteUrl === "string" ? args.siteUrl : undefined,
+          ticketsUrl: typeof args.ticketsUrl === "string" ? args.ticketsUrl : undefined,
+          editorialStatus: "published",
+          language: "es",
+          galleryUrls: [],
+          tagSlugs: [],
+          linkedBirthday: false,
+        },
+        publisher,
+        { independent: args.independent === true },
+      );
+    } catch (error) {
+      if (error instanceof RepostMatchRequiredError) {
+        return {
+          created: false,
+          reposted: false,
+          needsConfirmation: true,
+          message:
+            "Hay planes vigentes que se pueden difundir. No se creó ni se reposteó nada. Preguntale a la persona si quiere sumarse a la difusión del original o publicar como otro evento.",
+          matches: error.matches,
+        };
+      }
+      throw error;
+    }
     const occurrence = result.occurrences[0];
     return {
       ...result.event,

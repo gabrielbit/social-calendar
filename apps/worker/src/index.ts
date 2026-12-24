@@ -2,6 +2,7 @@ import { loadConfig } from "./config.js";
 import { log } from "./lib/logger.js";
 import { maybeRunCatalogSync } from "./jobs/catalog-sync.js";
 import { processOutboxOnce } from "./jobs/process-outbox.js";
+import { maybeRecoverSearchIndex } from "./jobs/search-index.js";
 
 const runOnce = process.argv.includes("--once");
 
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
   if (runOnce) {
     const result = await processOutboxOnce();
     await maybeRunCatalogSync();
+    await maybeRecoverSearchIndex();
     log("info", "Pase único completado", result);
     return;
   }
@@ -27,6 +29,7 @@ async function main(): Promise<void> {
         log("info", "Outbox procesado", result);
       }
       await maybeRunCatalogSync();
+      await maybeRecoverSearchIndex();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log("error", "Error en loop del outbox", { error: message });

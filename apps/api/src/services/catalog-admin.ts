@@ -63,7 +63,7 @@ export async function ensureFirstAdmin(): Promise<void> {
   throwIfSchemaMissing(insertError);
 }
 
-async function catalogAuthorIds(publisherId: string): Promise<string[]> {
+export async function catalogAuthorIds(publisherId: string): Promise<string[]> {
   const db = createServiceClient();
   const slugs = await catalogSourceSlugs();
   const { data, error } = await db.from("profiles").select("id").in("slug", slugs).is("deleted_at", null);
@@ -386,7 +386,7 @@ export async function removeAdmin(userId: string, actorId: string) {
 export async function listPendingReviews() {
   const { data, error } = await createServiceClient()
     .from("catalog_reviews")
-    .select("id, venue_id, reasons, candidate, existing_event_id, created_at, venues(name)")
+    .select("id, venue_id, reasons, candidate, existing_event_id, match_candidates, created_at, venues(name)")
     .eq("status", "pending")
     .order("created_at", { ascending: false })
     .limit(50);
@@ -400,6 +400,7 @@ export async function listPendingReviews() {
       reasons: (row.reasons as string[]) ?? [],
       candidate: row.candidate,
       existingEventId: row.existing_event_id as string | null,
+      matchCandidates: Array.isArray(row.match_candidates) ? row.match_candidates : [],
       createdAt: row.created_at as string,
     };
   });
