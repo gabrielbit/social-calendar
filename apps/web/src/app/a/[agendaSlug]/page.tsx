@@ -4,6 +4,7 @@ import Image from "next/image";
 import { FollowButton } from "@/components/agenda/FollowButton";
 import { ProfilePrivacy } from "@/components/agenda/ProfilePrivacy";
 import { IdentitySetup } from "@/components/settings/IdentitySetup";
+import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { isAutoProfileSlug } from "@agenda/domain";
 import { ShareBar } from "@/components/agenda/ShareBar";
 import { SocialProfile } from "@/components/social/SocialProfile";
@@ -167,6 +168,7 @@ export default async function AgendaPage({ params, searchParams }: Props) {
           />
         ) : null}
         {isOwn ? <ProfilePrivacy profileId={profile.id} isPrivate={profile.is_private} requestCount={count ?? 0} /> : null}
+        {isOwn ? <CalendarSettings className="mt-6" /> : null}
       </header>
 
       {readable ? <SocialProfile profileId={profile.id} slug={profile.slug} name={profile.display_name} vista={vista} fecha={fecha} /> : (
