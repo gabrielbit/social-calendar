@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { EventDetailView } from "@/components/events/EventDetailView";
 import { Container } from "@/components/layout/Container";
+import { canEditEvent } from "@/lib/event-edit-access";
 import { getOccurrenceDetail, getProfileBySlug } from "@/lib/queries";
 import type { Metadata } from "next";
 import { appUrl } from "@/lib/dates";
@@ -68,9 +69,7 @@ export default async function ContextualEventPage({ params }: Props) {
             : null
         }
         showCanonicalLink
-        canEdit={Boolean(
-          user && (user.id === occurrence.event.author_id || user.id === occurrence.event.author?.id),
-        )}
+        canEdit={await canEditEvent(user?.id, occurrence.event)}
       />
     </Container>
   );

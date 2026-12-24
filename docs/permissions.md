@@ -12,7 +12,7 @@
 
 ## Planes, redistribución y archivos
 
-El autor administra sus fichas. Para otros lectores se exige una publicación activa, no eliminada, y acceso al perfil de origen:
+El autor administra sus fichas. Un admin también edita y cancela los planes publicados como el perfil **Agenda Social**. Para otros lectores se exige una publicación activa, no eliminada, y acceso al perfil de origen:
 
 - `private`: solo el autor. Los borradores tampoco se publican.
 - `shared`: visible para la audiencia del autor, sin repost, pin de inclusión ni redistribución grupal.

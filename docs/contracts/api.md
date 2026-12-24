@@ -43,8 +43,8 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | POST | `/api/events` | Crear evento + ocurrencias |
-| PATCH | `/api/events/:eventId` | Actualizar evento |
-| POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia |
+| PATCH | `/api/events/:eventId` | Actualizar evento. El autor edita lo suyo; un admin también edita el catálogo de Agenda Social |
+| POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia, con el mismo permiso que la edición |
 | GET | `/api/agendas/:agendaId/occurrences` | Ocurrencias compuestas (`from`, `to`) |
 
 ## Comunidad

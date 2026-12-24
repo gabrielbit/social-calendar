@@ -1,5 +1,6 @@
 "use server";
 
+import { canEditEvent } from "@/lib/event-edit-access";
 import { getOccurrenceDetail } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { OccurrenceDetail } from "@/lib/types";
@@ -18,8 +19,6 @@ export async function loadOccurrenceDetail(occurrenceId: string): Promise<{
 
   return {
     occurrence,
-    canEdit: Boolean(
-      user && (user.id === occurrence.event.author_id || user.id === occurrence.event.author?.id),
-    ),
+    canEdit: await canEditEvent(user?.id, occurrence.event),
   };
 }

@@ -108,6 +108,7 @@ Hace falta `DATABASE_URL` en Railway. En local: `pnpm --filter @agenda/api build
 
 `/admin` deja configurar lugares, fuentes, criterios de revisión y usuarios admin.
 Al arrancar, la API crea el perfil publicador **Agenda Social** y reasigna los eventos públicos de los perfiles de origen (por defecto `@gabimarin`).
+Los admins editan esos planes desde la ficha, con el mismo formulario de siempre. El plan sigue publicado como Agenda Social.
 El worker pide una sincronización diaria a la API.
 
 ## Worker (`@agenda/worker`)

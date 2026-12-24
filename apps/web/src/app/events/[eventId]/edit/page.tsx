@@ -4,6 +4,7 @@ import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ReturnLink } from "@/components/layout/ReturnLink";
 import { formatEventDate } from "@/lib/dates";
+import { isCatalogPublisher } from "@/lib/event-edit";
 import { safeReturnPath } from "@/lib/return-to";
 import { createClient } from "@/lib/supabase/server";
 import { getEventForEdit, getOccurrenceForEdit } from "@/lib/queries";
@@ -27,21 +28,29 @@ export default async function EditEventPage({ params, searchParams }: Props) {
   } = await supabase.auth.getUser();
   if (!user) redirect(`/auth/login?next=/events/${eventId}/edit`);
 
-  const [initial, occurrence, { data: profile }, { data: details }] = await Promise.all([
+  const [initial, occurrence] = await Promise.all([
     getEventForEdit(eventId, user.id),
     ocurrencia ? getOccurrenceForEdit(eventId, ocurrencia, user.id) : Promise.resolve(null),
-    supabase.from("profiles").select("id, display_name, slug, is_private").eq("id", user.id).maybeSingle(),
+  ]);
+  if (!initial) notFound();
+  if (ocurrencia && !occurrence) notFound();
+
+  const [{ data: profile }, { data: details }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, display_name, slug, is_private")
+      .eq("id", initial.authorId)
+      .maybeSingle(),
     supabase
       .from("events")
       .select("location_mode, online_url, timezone, editorial_status")
       .eq("id", eventId)
-      .eq("author_id", user.id)
       .is("deleted_at", null)
       .maybeSingle(),
   ]);
-  if (!initial || !profile || !details) notFound();
-  if (ocurrencia && !occurrence) notFound();
+  if (!profile || !details) notFound();
 
+  const catalog = isCatalogPublisher(profile);
   const editingOccurrence = Boolean(occurrence && initial.rrule);
   const dateLabel = occurrence
     ? formatEventDate(occurrence.startsAt, details.timezone, occurrence.allDay)
@@ -55,7 +64,9 @@ export default async function EditEventPage({ params, searchParams }: Props) {
         description={
           editingOccurrence && dateLabel
             ? `Estás editando el ${dateLabel}. Al guardar elegís si el cambio es solo de esa fecha, de esa y las siguientes, o de todas.`
-            : "Pegá una imagen con ⌘V para sumarla."
+            : catalog
+              ? "Este plan se publica como Agenda Social. Pegá una imagen con ⌘V para sumarla."
+              : "Pegá una imagen con ⌘V para sumarla."
         }
       />
       <EventCreateForm

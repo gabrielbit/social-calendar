@@ -8,6 +8,7 @@ import {
   buildRrule,
   CreateEventSchema,
   DEFAULT_TIMEZONE,
+  PLATFORM_PUBLISHER_SLUG,
   parseRruleParts,
   slugify,
   toIcsUntil,
@@ -820,17 +821,19 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
 
           <p className="text-xs text-ink-muted">
             Publicás como <strong>{publisher.name}</strong> · /a/{publisher.slug} · Lo ve: {audience}.{" "}
-            <a
-              href="/settings"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-              onClick={() => {
-                reviewingProfile.current = true;
-              }}
-            >
-              Revisar perfil
-            </a>
+            {publisher.slug === PLATFORM_PUBLISHER_SLUG ? null : (
+              <a
+                href="/settings"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+                onClick={() => {
+                  reviewingProfile.current = true;
+                }}
+              >
+                Revisar perfil
+              </a>
+            )}
           </p>
         </>
       )}

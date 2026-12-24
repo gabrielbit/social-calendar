@@ -14,6 +14,7 @@ import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
 import { planSchedule } from "./event-schedule.js";
+import { authorIdForEventEditor, authorIdForOccurrenceEditor, publisherConfirmation } from "./event-editor.js";
 import { assertVenueAssignable, findOrCreateAddressVenue, venueMatchesLabel } from "./venues.js";
 
 export const PublisherSchema = z.object({
@@ -279,12 +280,14 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
 }
 
 export async function updateEvent(userId: string, eventId: string, input: UpdateEventInput) {
-  const parsed = UpdateEventSchema.parse(input);
+  const authorId = await authorIdForEventEditor(userId, eventId);
+  const nextInput = authorId === userId ? input : { ...input, publisher: await publisherConfirmation(authorId) };
+  const parsed = UpdateEventSchema.parse(nextInput);
   if (parsed.occurrenceId) {
     const { applyScopedEventUpdate } = await import("./event-scope.js");
-    return applyScopedEventUpdate(userId, eventId, parsed);
+    return applyScopedEventUpdate(authorId, eventId, parsed);
   }
-  return updateEventSeries(userId, eventId, parsed);
+  return updateEventSeries(authorId, eventId, parsed);
 }
 
 export async function updateEventSeries(userId: string, eventId: string, input: UpdateEventInput) {
@@ -380,8 +383,9 @@ export async function cancelOccurrence(
   occurrenceId: string,
   scope: RecurrenceScope = "this",
 ) {
+  const authorId = await authorIdForOccurrenceEditor(userId, occurrenceId);
   const { applyScopedCancel } = await import("./event-scope.js");
-  return applyScopedCancel(userId, occurrenceId, scope);
+  return applyScopedCancel(authorId, occurrenceId, scope);
 }
 
 export async function listAgendaOccurrences(opts: {
