@@ -350,13 +350,18 @@ async function publishCandidate(
   if (existingId) {
     return updateEventSeries(publisher.id, existingId, payload);
   }
-  return createEvent(publisher.id, payload, {
-    id: publisher.id,
-    name: publisher.name,
-    slug: publisher.slug,
-    isPrivate: false,
-    confirmed: true,
-  });
+  return createEvent(
+    publisher.id,
+    payload,
+    {
+      id: publisher.id,
+      name: publisher.name,
+      slug: publisher.slug,
+      isPrivate: false,
+      confirmed: true,
+    },
+    { skipRepostCheck: true },
+  );
 }
 
 async function queueReview(opts: {

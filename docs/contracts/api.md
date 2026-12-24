@@ -43,7 +43,8 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| POST | `/api/events` | Crear evento + ocurrencias |
+| POST | `/api/events/repost-matches` | Coincidencias vigentes que se pueden difundir antes de crear |
+| POST | `/api/events` | Crear evento + ocurrencias. Si hay originales para difundir y no llega `independent: true`, responde 409 con `matches` y no crea ni repostea |
 | PATCH | `/api/events/:eventId` | Actualizar evento |
 | POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia |
 | GET | `/api/agendas/:agendaId/occurrences` | Ocurrencias compuestas (`from`, `to`) |

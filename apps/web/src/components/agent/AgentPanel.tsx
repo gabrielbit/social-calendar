@@ -7,6 +7,7 @@ import type { AgentEventDraft } from "@agenda/domain";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { clientApiGet, clientApiPost } from "@/lib/api-client";
 import { formatEventDate, formatEventTime } from "@/lib/dates";
+import { apiErrorMatches, RepostMatches, type RepostMatch } from "@/components/events/RepostMatches";
 import {
   imageFromClipboard,
   MAX_EVENT_IMAGES,
@@ -43,6 +44,7 @@ export function AgentPanel({ open, onClose }: AgentPanelProps) {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [creatingId, setCreatingId] = useState<string | null>(null);
+  const [matchPrompt, setMatchPrompt] = useState<{ messageId: string; matches: RepostMatch[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -161,7 +163,7 @@ export function AgentPanel({ open, onClose }: AgentPanelProps) {
     }
   }
 
-  async function createFromDraft(message: AgentMessage) {
+  async function createFromDraft(message: AgentMessage, independent = false) {
     if (!message.draft || creatingId) return;
     setCreatingId(message.id);
     setError(null);
@@ -172,7 +174,9 @@ export function AgentPanel({ open, onClose }: AgentPanelProps) {
       }>("/agent/create-event", {
         messageId: message.id,
         draft: message.draft,
+        independent,
       });
+      setMatchPrompt(null);
       const occurrenceId = result.occurrences[0]?.id;
       setMessages((current) =>
         current.map((item) =>
@@ -187,6 +191,12 @@ export function AgentPanel({ open, onClose }: AgentPanelProps) {
         router.refresh();
       }
     } catch (err) {
+      const matches = apiErrorMatches(err);
+      if (matches) {
+        setMatchPrompt({ messageId: message.id, matches });
+        setError(null);
+        return;
+      }
       setError(err instanceof Error ? err.message : "No se pudo crear el evento");
     } finally {
       setCreatingId(null);
@@ -308,6 +318,19 @@ export function AgentPanel({ open, onClose }: AgentPanelProps) {
                   )}
                   {message.createdOccurrenceId ? (
                     <p className="mt-3 text-xs text-emerald-400">Evento creado</p>
+                  ) : matchPrompt?.messageId === message.id ? (
+                    <div className="mt-3">
+                      <RepostMatches
+                        decision
+                        audience="tu perfil"
+                        matches={matchPrompt.matches}
+                        onIndependent={() => void createFromDraft(message, true)}
+                        onJoined={() => {
+                          setMatchPrompt(null);
+                          onClose();
+                        }}
+                      />
+                    </div>
                   ) : (
                     <button
                       type="button"

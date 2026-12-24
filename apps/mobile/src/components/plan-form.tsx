@@ -11,6 +11,7 @@ import { saveIntent } from "@/lib/intent";
 import { uploadEventImage } from "@/lib/media";
 import { locationPatch } from "@/lib/plan-location";
 import { readJson, writeJson } from "@/lib/storage";
+import { getSupabase } from "@/lib/supabase";
 import { colors } from "@/lib/theme";
 import { useSession } from "@/state/session";
 
@@ -29,6 +30,43 @@ export type PlanDraft = {
   repeat: "none" | RepeatFreq;
   count: string;
 };
+
+type RepostMatch = {
+  occurrenceId: string;
+  title: string;
+  startsAt: string;
+  allDay: boolean;
+  timezone: string;
+  place: string | null;
+  authorName: string;
+};
+
+function apiErrorMatches(error: unknown): RepostMatch[] | null {
+  if (!error || typeof error !== "object" || !("payload" in error)) return null;
+  const payload = (error as { payload?: { code?: string; matches?: RepostMatch[] } }).payload;
+  if (payload?.code !== "repost_matches" || !Array.isArray(payload.matches) || payload.matches.length === 0) {
+    return null;
+  }
+  return payload.matches;
+}
+
+function formatMatchWhen(match: RepostMatch) {
+  const date = new Date(match.startsAt);
+  const day = new Intl.DateTimeFormat("es", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: match.timezone,
+  }).format(date);
+  if (match.allDay) return `${day} · Todo el día`;
+  const clock = new Intl.DateTimeFormat("es", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: match.timezone,
+  }).format(date);
+  return `${day} · ${clock}`;
+}
 
 const emptyDraft = (): PlanDraft => {
   const start = new Date();
@@ -71,8 +109,17 @@ export function PlanForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<"this" | "following" | "all" | null>(recurring ? null : "all");
+  const [pendingMatches, setPendingMatches] = useState<RepostMatch[] | null>(null);
+  const [joinId, setJoinId] = useState<string | null>(null);
+  const [joinNote, setJoinNote] = useState("");
+  const [joinConfirm, setJoinConfirm] = useState(false);
+  const [independent, setIndependent] = useState(false);
 
   function patch(next: Partial<PlanDraft>) {
+    setIndependent(false);
+    setPendingMatches(null);
+    setJoinId(null);
+    setJoinConfirm(false);
     setDraft((current) => ({ ...current, ...next }));
   }
 
@@ -90,7 +137,32 @@ export function PlanForm({
     }
   }
 
-  async function submit(nextScope = scope) {
+  async function joinMatch(occurrenceId: string) {
+    setError(null);
+    if (!joinConfirm) {
+      setError("Confirmá que es el mismo plan antes de difundirlo.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: joinError } = await getSupabase().rpc("set_plan_state", {
+        p_id: occurrenceId,
+        p_action: "repost",
+        p_note: joinNote.trim(),
+      });
+      if (joinError) {
+        setError(joinError.message);
+        return;
+      }
+      router.replace(`/e/${occurrenceId}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo sumar a la difusión.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(nextScope = scope, publishIndependently = independent) {
     setError(null);
     if (!draft.title.trim()) {
       setError("Escribí un título.");
@@ -151,11 +223,22 @@ export function PlanForm({
             occurrenceId,
             scope: nextScope ?? "all",
           })
-        : await api.post<{ occurrences: { id: string; cancelled: boolean }[] }>("/events", payload);
+        : await api.post<{ occurrences: { id: string; cancelled: boolean }[] }>("/events", {
+            ...payload,
+            independent: publishIndependently,
+          });
       const preferred = result.occurrences.find((item) => !item.cancelled) ?? result.occurrences[0];
       if (preferred) router.replace(`/e/${preferred.id}`);
       else router.replace("/");
     } catch (cause) {
+      const matches = apiErrorMatches(cause);
+      if (matches) {
+        setPendingMatches(matches);
+        setJoinId(null);
+        setJoinConfirm(false);
+        setError(null);
+        return;
+      }
       setError(cause instanceof Error ? cause.message : "No se pudo publicar.");
     } finally {
       setBusy(false);
@@ -218,8 +301,73 @@ export function PlanForm({
       ) : (
         <Muted>Podés completar el plan ahora. Para publicarlo vas a entrar o crear tu cuenta.</Muted>
       )}
+      {pendingMatches ? (
+        <View style={styles.matchBox}>
+          <Text style={styles.matchTitle}>Hay un plan vigente parecido. Podés sumarte a la difusión o publicar el tuyo como otro evento.</Text>
+          {pendingMatches.map((match) => (
+            <View key={match.occurrenceId} style={styles.matchCard}>
+              <Text style={styles.matchName}>{match.title}</Text>
+              <Muted>
+                {formatMatchWhen(match)}
+                {match.place ? ` · ${match.place}` : ""} · {match.authorName}
+              </Muted>
+              {joinId === match.occurrenceId ? (
+                <View style={styles.matchActions}>
+                  <Muted>Lo ve: {audienceLabel}.</Muted>
+                  <Field
+                    value={joinNote}
+                    onChangeText={setJoinNote}
+                    maxLength={240}
+                    placeholder="Nota opcional"
+                  />
+                  <Pressable onPress={() => setJoinConfirm((value) => !value)}>
+                    <Text style={styles.check}>
+                      {joinConfirm ? "☑" : "☐"} Confirmo que es el mismo plan y quiero difundir el original
+                    </Text>
+                  </Pressable>
+                  <Button label={busy ? "Sumando…" : "Confirmar difusión"} disabled={busy} onPress={() => void joinMatch(match.occurrenceId)} />
+                  <Button
+                    label="Volver"
+                    kind="secondary"
+                    disabled={busy}
+                    onPress={() => {
+                      setJoinId(null);
+                      setJoinConfirm(false);
+                      setJoinNote("");
+                    }}
+                  />
+                </View>
+              ) : (
+                <Button
+                  label="Sumarme a la difusión"
+                  kind="secondary"
+                  disabled={busy}
+                  onPress={() => {
+                    setJoinId(match.occurrenceId);
+                    setJoinConfirm(false);
+                    setJoinNote("");
+                  }}
+                />
+              )}
+            </View>
+          ))}
+          <Button
+            label="Es otro evento"
+            kind="secondary"
+            disabled={busy}
+            onPress={() => {
+              setIndependent(true);
+              setPendingMatches(null);
+              setError(null);
+            }}
+          />
+          <Muted>El borrador se conserva. Después podés publicarlo como una ficha nueva.</Muted>
+        </View>
+      ) : null}
       <ErrorText>{error}</ErrorText>
-      <Button label={eventId ? "Guardar cambios" : "Publicar"} disabled={busy} onPress={() => void submit()} />
+      {!pendingMatches ? (
+        <Button label={eventId ? "Guardar cambios" : "Publicar"} disabled={busy} onPress={() => void submit()} />
+      ) : null}
     </ScrollView>
   );
 }
@@ -242,4 +390,9 @@ const styles = StyleSheet.create({
   half: { flex: 1, minWidth: 0 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   check: { color: colors.ink, fontSize: 16 },
+  matchBox: { gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 12 },
+  matchTitle: { color: colors.ink, fontSize: 14, lineHeight: 20 },
+  matchCard: { gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10 },
+  matchName: { color: colors.ink, fontSize: 16, fontWeight: "600" },
+  matchActions: { gap: 8 },
 });
