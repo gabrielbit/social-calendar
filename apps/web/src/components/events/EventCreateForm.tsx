@@ -26,7 +26,7 @@ import { rememberedSection, safeReturnPath } from "@/lib/return-to";
 import { createAppVenue, type VenueSummary } from "@/lib/venues";
 import { socialLoginUrl } from "@/lib/social-login";
 import { clearGuestPlan, planTimes, readGuestPlan, saveGuestPlan } from "./quick-plan";
-import { RepostMatches } from "./RepostMatches";
+import { apiErrorMatches, RepostMatches, type RepostMatch, type RepostMatchQuery } from "./RepostMatches";
 import { track } from "@/lib/analytics";
 
 export type EventFormInitial = {
@@ -165,7 +165,10 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   const submitting = useRef(false);
   const reviewingProfile = useRef(false);
   const pendingSave = useRef<null | ((scope?: RecurrenceScope) => Promise<void>)>(null);
+  const independentCreate = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [scopeOpen, setScopeOpen] = useState(false);
+  const [pendingMatches, setPendingMatches] = useState<RepostMatch[] | null>(null);
 
   useEffect(() => {
     setLeaveTo(explicitReturn ?? rememberedSection());
@@ -337,7 +340,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
       async function persist(scope?: RecurrenceScope) {
         let result: SaveResult;
         if (!initial) {
-          result = await clientApiPost<SaveResult>("/events", payload);
+          result = await clientApiPost<SaveResult>("/events", { ...payload, independent: independentCreate.current });
           if (restored) clearGuestPlan();
         } else {
           const unchangedDay =
@@ -379,9 +382,21 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
     } catch (err) {
       submitting.current = false;
       setLoading(false);
+      const matches = apiErrorMatches(err);
+      if (matches) {
+        setPendingMatches(matches);
+        setError(null);
+        return;
+      }
       const message = err instanceof Error ? err.message : "";
       setError(message || (isEdit ? "No se pudo guardar el evento" : "No se pudo crear el evento"));
     }
+  }
+
+  function publishIndependently() {
+    independentCreate.current = true;
+    setPendingMatches(null);
+    setError(null);
   }
 
   async function confirmScope(scope: RecurrenceScope) {
@@ -409,6 +424,8 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   }
 
   function handleStartChange(next: Date) {
+    independentCreate.current = false;
+    setPendingMatches(null);
     setRange((current) => ({
       start: next,
       end: new Date(next.getTime() + Math.max(60_000, current.end.getTime() - current.start.getTime())),
@@ -416,6 +433,8 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   }
 
   function handleEndChange(next: Date) {
+    independentCreate.current = false;
+    setPendingMatches(null);
     setRange((current) => ({
       start: current.start,
       end: ensureEndsAfterStart(current.start, next),
@@ -433,7 +452,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   if (!ready) return <p className="text-sm text-ink-muted">Preparando el formulario…</p>;
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-xl space-y-5">
+    <form ref={formRef} onSubmit={onSubmit} className="mx-auto max-w-xl space-y-5">
       {restored && (
         <p role="status" className="flex justify-between gap-3 text-sm text-ink-muted">
           Recuperamos tu borrador. Todavía no se publicó.
@@ -461,7 +480,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           className="input-field"
           placeholder="Clase abierta de danza"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            independentCreate.current = false;
+            setPendingMatches(null);
+            setTitle(e.target.value);
+          }}
         />
       </div>
 
@@ -494,7 +517,34 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
         Todo el día
       </label>
 
-      {!isEdit && <RepostMatches title={title} day={format(startsAt, "yyyy-MM-dd")} />}
+      {!isEdit && publisher && !pendingMatches ? (
+        <RepostMatches
+          audience={audience}
+          query={
+            {
+              title,
+              ...planTimes(startsAt, ensureEndsAfterStart(startsAt, endsAt), allDay, timezone),
+              allDay,
+              timezone,
+              venueId: venueValue.mode === "venue" ? venueValue.venue.id : null,
+              locationLabel:
+                locationMode === "online"
+                  ? null
+                  : venueValue.mode === "address"
+                    ? venueValue.label
+                    : venueValue.mode === "venue"
+                      ? venueValue.venue.name
+                      : venueValue.mode === "create"
+                        ? venueValue.name
+                        : null,
+              locationMode,
+              descriptionHtml,
+              siteUrl: /^https?:\/\//i.test(siteUrl.trim()) ? siteUrl.trim() : null,
+              onlineUrl: /^https?:\/\//i.test(onlineUrl.trim()) ? onlineUrl.trim() : null,
+            } satisfies RepostMatchQuery
+          }
+        />
+      ) : null}
 
       <div className="flex flex-wrap items-end gap-3">
         {!online && (
@@ -506,7 +556,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
               <VenuePickerField
                 id="locationLabel"
                 value={venueValue}
-                onChange={setVenueValue}
+                onChange={(next) => {
+                  independentCreate.current = false;
+                  setPendingMatches(null);
+                  setVenueValue(next);
+                }}
                 placeholder="Bebop Club, Konex o una dirección"
               />
             ) : (
@@ -516,7 +570,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
                 required
                 maxLength={300}
                 value={venueValue.mode === "address" ? venueValue.label : ""}
-                onChange={(e) => setVenueValue({ mode: "address", label: e.target.value })}
+                onChange={(e) => {
+                  independentCreate.current = false;
+                  setPendingMatches(null);
+                  setVenueValue({ mode: "address", label: e.target.value });
+                }}
                 placeholder="Bar, plaza o dirección"
               />
             )}
@@ -844,6 +902,15 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           descripción y precio antes de publicar.
         </p>
       )}
+
+      {pendingMatches ? (
+        <RepostMatches
+          decision
+          audience={audience}
+          matches={pendingMatches}
+          onIndependent={publishIndependently}
+        />
+      ) : null}
 
       {error ? (
         <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-400" role="alert">

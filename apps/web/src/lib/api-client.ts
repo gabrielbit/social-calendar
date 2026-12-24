@@ -48,7 +48,7 @@ async function clientApiRequest<T>(method: string, path: string, json?: unknown)
       typeof parsed === "object" && parsed && "error" in parsed
         ? String((parsed as { error: string }).error)
         : res.statusText;
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: res.status, payload: parsed });
   }
 
   return parsed as T;

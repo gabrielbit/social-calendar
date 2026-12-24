@@ -7,9 +7,10 @@ import { track } from "@/lib/analytics";
 
 type ExploreFiltersProps = {
   tags: { slug: string; name: string }[];
+  when: "upcoming" | "past";
 };
 
-export function ExploreFilters({ tags }: ExploreFiltersProps) {
+export function ExploreFilters({ tags, when }: ExploreFiltersProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
@@ -18,6 +19,9 @@ export function ExploreFilters({ tags }: ExploreFiltersProps) {
   const to = searchParams.get("to") ?? "";
   const tag = searchParams.get("tag") ?? "";
   const zone = searchParams.get("zone") ?? "";
+  const selectedWhen = searchParams.get("when") === "past" || searchParams.get("when") === "upcoming"
+    ? (searchParams.get("when") as "upcoming" | "past")
+    : when;
 
   const update = useCallback(
     (key: string, value: string) => {
@@ -25,7 +29,9 @@ export function ExploreFilters({ tags }: ExploreFiltersProps) {
       if (value) params.set(key, value);
       else params.delete(key);
       if (key !== "zone") {
-        track("explorar", "filtro", key === "tag" ? "tema" : "fecha", { valor: value ? "aplicar" : "quitar" });
+        track("explorar", "filtro", key === "tag" ? "tema" : key === "when" ? "cuando" : "fecha", {
+          valor: value ? "aplicar" : "quitar",
+        });
       }
       startTransition(() => {
         router.push(`/explorar?${params.toString()}`);
@@ -40,6 +46,23 @@ export function ExploreFilters({ tags }: ExploreFiltersProps) {
       onSubmit={(e) => e.preventDefault()}
       aria-busy={pending}
     >
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Cuándo">
+        <button
+          type="button"
+          onClick={() => update("when", "upcoming")}
+          className={cn("pill", selectedWhen === "upcoming" && "pill-active bg-ink text-canvas")}
+        >
+          Próximos
+        </button>
+        <button
+          type="button"
+          onClick={() => update("when", "past")}
+          className={cn("pill", selectedWhen === "past" && "pill-active bg-ink text-canvas")}
+        >
+          Pasados
+        </button>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="text-ink-muted">Desde</span>

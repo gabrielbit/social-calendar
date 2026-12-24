@@ -12,18 +12,50 @@ import {
   RecurrenceScopeSchema,
   updateEvent,
 } from "../services/events.js";
+import { assertNoRepostMatches, findRepostMatches } from "../services/event-repost-matches.js";
 
 const ManualEventSchema = CreateEventSchema.extend({
   title: z.string().trim().min(1).max(200),
   publisher: PublisherSchema,
+  independent: z.boolean().optional(),
+});
+
+const RepostMatchQuerySchema = CreateEventSchema.pick({
+  title: true,
+  descriptionHtml: true,
+  startsAt: true,
+  endsAt: true,
+  allDay: true,
+  timezone: true,
+  venueId: true,
+  locationLabel: true,
+  onlineUrl: true,
+  siteUrl: true,
+  ticketsUrl: true,
+  locationMode: true,
+  linkedBirthday: true,
+  editorialStatus: true,
+}).extend({
+  title: z.string().trim().min(1).max(200),
 });
 
 const eventsRoutes: FastifyPluginAsync = async (app) => {
+  app.post("/events/repost-matches", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      const body = RepostMatchQuerySchema.parse(request.body);
+      const matches = await findRepostMatches(request.user.id, body);
+      return { matches };
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
   app.post("/events", { preHandler: [app.authenticate] }, async (request, reply) => {
     try {
-      const { publisher, ...body } = ManualEventSchema.parse(request.body);
+      const { publisher, independent, ...body } = ManualEventSchema.parse(request.body);
+      await assertNoRepostMatches(request.user.id, body, { independent: Boolean(independent) });
       await checkRateLimit(request.user.id, "create_event");
-      const result = await createEvent(request.user.id, body, publisher);
+      const result = await createEvent(request.user.id, body, publisher, { independent: Boolean(independent) });
       return reply.code(201).send(result);
     } catch (error) {
       return handleRouteError(reply, error);

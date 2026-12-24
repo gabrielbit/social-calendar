@@ -13,8 +13,10 @@ import { z } from "zod";
 import { env } from "../config.js";
 import { createServiceClient, createUserClient } from "../lib/supabase.js";
 import { toOccurrenceDto, type OccurrenceDto } from "../lib/mappers.js";
+import { eventCreateLockKey, withAdvisoryLock } from "../lib/advisory-lock.js";
 import { planSchedule } from "./event-schedule.js";
 import { authorIdForEventEditor, authorIdForOccurrenceEditor, publisherConfirmation } from "./event-editor.js";
+import { assertNoRepostMatches, findRepostMatches, RepostMatchRequiredError } from "./event-repost-matches.js";
 import { assertVenueAssignable, findOrCreateAddressVenue, venueMatchesLabel } from "./venues.js";
 
 export const PublisherSchema = z.object({
@@ -198,13 +200,53 @@ export async function saveEventSchedule(
   };
 }
 
-export async function createEvent(userId: string, input: CreateEventInput, publisher?: Publisher) {
-  const db = createServiceClient();
+export async function createEvent(
+  userId: string,
+  input: CreateEventInput,
+  publisher?: Publisher,
+  opts: { independent?: boolean; skipRepostCheck?: boolean } = {},
+) {
   const parsed = CreateEventSchema.parse(input);
   validateLinks(parsed);
   if (publisher && parsed.locationMode !== "online" && !parsed.locationLabel?.trim() && !parsed.venueId) {
     throw new Error("Indicá dónde se hace el plan o elegí online.");
   }
+  if (opts.skipRepostCheck || opts.independent) {
+    return createEventUnlocked(userId, parsed, publisher, opts);
+  }
+  return withAdvisoryLock(eventCreateLockKey(parsed), () => createEventUnlocked(userId, parsed, publisher, opts));
+}
+
+async function retractOwnEvent(userId: string, eventId: string) {
+  const { error } = await createServiceClient()
+    .from("events")
+    .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", eventId)
+    .eq("author_id", userId)
+    .is("deleted_at", null);
+  if (error) throw new Error(error.message);
+}
+
+async function eventIsOldest(eventId: string, otherIds: string[]): Promise<boolean> {
+  const ids = [eventId, ...otherIds];
+  const { data, error } = await createServiceClient().from("events").select("id, created_at").in("id", ids);
+  if (error) throw new Error(error.message);
+  const rows = [...(data ?? [])].sort((a, b) => {
+    const byTime = String(a.created_at).localeCompare(String(b.created_at));
+    return byTime !== 0 ? byTime : String(a.id).localeCompare(String(b.id));
+  });
+  if (!rows.some((row) => String(row.id) === eventId)) return true;
+  return String(rows[0]?.id) === eventId;
+}
+
+async function createEventUnlocked(
+  userId: string,
+  parsed: CreateEventInput,
+  publisher: Publisher | undefined,
+  opts: { independent?: boolean; skipRepostCheck?: boolean },
+) {
+  const db = createServiceClient();
+  await assertNoRepostMatches(userId, parsed, opts);
 
   const { data: agenda, error: agendaError } = await db
     .from("agendas")
@@ -246,7 +288,7 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
       ? parsed.venueId
       : ((await venueIdFromLabel(userId, parsed.locationLabel)) ?? null);
 
-  return saveEventSchedule(
+  const saved = await saveEventSchedule(
     userId,
     {
       agenda_id: agenda.id,
@@ -277,6 +319,17 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
     parsed.tagSlugs,
     publisher,
   );
+
+  if (!opts.skipRepostCheck && !opts.independent) {
+    const matches = await findRepostMatches(userId, { ...parsed, venueId });
+    const otherIds = [...new Set(matches.map((match) => match.eventId))];
+    if (otherIds.length > 0 && !(await eventIsOldest(String(saved.event.id), otherIds))) {
+      await retractOwnEvent(userId, String(saved.event.id));
+      throw new RepostMatchRequiredError(matches);
+    }
+  }
+
+  return saved;
 }
 
 export async function updateEvent(userId: string, eventId: string, input: UpdateEventInput) {

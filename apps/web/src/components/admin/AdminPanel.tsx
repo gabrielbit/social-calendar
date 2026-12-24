@@ -51,12 +51,24 @@ type AdminUser = {
   displayName: string | null;
 };
 
+type ReviewCandidate = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt?: string;
+  venueName?: string | null;
+  authorName?: string | null;
+  authorSlug?: string | null;
+  reasons: string[];
+};
+
 type Review = {
   id: string;
   venueName: string | null;
   reasons: string[];
   candidate: { title?: string | null; startsAt?: string | null; sourceUrl?: string | null };
   existingEventId: string | null;
+  matchCandidates?: ReviewCandidate[];
 };
 
 type Run = {
@@ -467,8 +479,11 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
           <h2 className="text-lg font-semibold text-ink">Cola de revisión</h2>
           <p className="page-lede">Hallazgos que el agente no publicó solo, según los criterios activos.</p>
         </div>
+        {error ? <p className="rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p> : null}
         {data.reviews.length === 0 ? <p className="text-sm text-ink-muted">No hay nada pendiente.</p> : null}
-        {data.reviews.map((review) => (
+        {data.reviews.map((review) => {
+          const candidates = review.matchCandidates ?? [];
+          return (
           <article key={review.id} className="card space-y-2">
             <h3 className="font-medium text-ink">{review.candidate.title || "Sin título"}</h3>
             <p className="text-sm text-ink-muted">
@@ -476,16 +491,46 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
             </p>
             <p className="text-xs text-ink-faint">{review.reasons.join(" · ")}</p>
             {review.candidate.sourceUrl ? <p className="truncate text-xs text-ink-faint">{review.candidate.sourceUrl}</p> : null}
+            {candidates.length > 0 ? (
+              <div className="space-y-2 rounded-xl border border-white/10 p-3">
+                <p className="text-sm text-ink">Posibles originales. Elegí uno, publicá por separado o descartá.</p>
+                {candidates.map((item) => (
+                  <div key={`${review.id}-${item.id}-${item.startsAt}`} className="flex flex-col gap-2 rounded-lg bg-white/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-ink">{item.title}</p>
+                      <p className="text-xs text-ink-muted">
+                        {item.startsAt}
+                        {item.venueName ? ` · ${item.venueName}` : ""}
+                        {item.authorName ? ` · ${item.authorName}` : ""}
+                        {item.authorSlug ? ` (@${item.authorSlug})` : ""}
+                      </p>
+                      <p className="text-xs text-ink-faint">{item.reasons.join(" · ")}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary shrink-0"
+                      disabled={Boolean(busy)}
+                      onClick={() => void run(`link-${review.id}-${item.id}`, async () => {
+                        await clientApiPost(`/admin/reviews/${review.id}`, { action: "link", eventId: item.id });
+                      })}
+                    >
+                      Elegir este original
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <div className="flex gap-2">
               <button type="button" className="btn-primary" disabled={Boolean(busy)} onClick={() => void run(`pub-${review.id}`, async () => { await clientApiPost(`/admin/reviews/${review.id}`, { action: "publish" }); })}>
-                Publicar
+                {candidates.length > 0 ? "Publicar por separado" : "Publicar"}
               </button>
               <button type="button" className="btn-secondary" disabled={Boolean(busy)} onClick={() => void run(`dis-${review.id}`, async () => { await clientApiPost(`/admin/reviews/${review.id}`, { action: "dismiss" }); })}>
                 Descartar
               </button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </section>
 
       <section className="space-y-4">

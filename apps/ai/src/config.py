@@ -52,6 +52,9 @@ class Settings(BaseSettings):
 
     tavily_api_key: str | None = None
 
+    embedding_model_id: str = "intfloat/multilingual-e5-small"
+    embedding_device: str = "cpu"
+
 
 @lru_cache
 def get_settings() -> Settings:

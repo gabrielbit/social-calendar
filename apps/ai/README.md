@@ -15,6 +15,7 @@ El router elige skills registradas: `create_event`, `web_lookup`.
 pnpm dev:ai
 # o
 cd apps/ai && python -m venv .venv && source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 uvicorn src.main:app --reload --port 8000
 ```
@@ -27,6 +28,27 @@ Para búsqueda web: `TAVILY_API_KEY`.
 Body: `{ userId, provider, text, imageUrls, history }`.
 Respuesta: `{ skillId, message, draft }`.
 
+`POST /v1/embeddings` con el mismo token interno.
+Body: `{ kind: "query" | "document", texts: string[] }`.
+Respuesta: `{ model: "multilingual-e5-small", dimensions: 384, kind, items }`.
+Cada ítem trae un vector agrupado y los fragmentos (`chunks`) si la descripción es larga.
+Las consultas usan el prefijo `query:`; los documentos, `passage:`. El modelo corre en este proceso: no se envía texto a OpenAI, Anthropic ni DeepSeek.
+
+En CPU conviene instalar PyTorch CPU antes del resto:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+```
+
+Pruebas del modelo local:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## Seguridad
 - Solo Fastify llama a este servicio (token interno).
 - El agente no escribe en la base; la creación del evento la confirma el usuario en el panel.
+- Los vectores se calculan con `multilingual-e5-small` local (384 dimensiones).

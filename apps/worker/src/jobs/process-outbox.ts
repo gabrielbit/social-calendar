@@ -5,6 +5,7 @@ import { loadConfig } from "../config.js";
 import { regenerateOccurrences } from "./regenerate-occurrences.js";
 import { syncCalendar } from "./google-sync.js";
 import { enqueueBirthdayReminders } from "./birthday-reminders.js";
+import { backfillEventSearch, indexEventSearch } from "./search-index.js";
 
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_SECONDS = 30;
@@ -113,6 +114,14 @@ export async function processJob(job: OutboxJob): Promise<void> {
     }
     case "birthday_reminders_scan": {
       await enqueueBirthdayReminders();
+      break;
+    }
+    case "index_event_search": {
+      await indexEventSearch(job.payload);
+      break;
+    }
+    case "search_index_backfill": {
+      await backfillEventSearch();
       break;
     }
     default:
