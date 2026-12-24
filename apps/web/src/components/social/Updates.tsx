@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import type {PlanChange,Snapshot} from "@/lib/social";
 import { formatEventDate,formatEventTime } from "@/lib/dates";
 import { track } from "@/lib/analytics";
+import { notifyChangesUpdated } from "@/lib/notifications";
 
 export function useWeeklyVisit(user:string|null,weekly:boolean) {
   const [since,setSince]=useState<number>();
@@ -38,8 +39,8 @@ export function Changes({changes}:{changes:PlanChange[]}) {
     const {error}=await createClient().rpc("set_plan_state",{p_id:id,p_action:"review"});
     setError(Boolean(error));
     if(!error){
-      const path=window.location.pathname;
-      track(path.startsWith("/mi-agenda")?"calendario":"muro","revisar","cambio",{ocurrencia:id});
+      track("notificaciones","revisar","cambio",{ocurrencia:id});
+      notifyChangesUpdated();
       router.refresh();
     }
   }

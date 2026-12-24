@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { HomeCalendar } from "@/components/calendar/HomeCalendar";
 import { SocialBoard } from "@/components/social/SocialBoard";
 import { getCalendarExtras } from "@/lib/queries";
-import { getChanges, getSocialData } from "@/lib/social-queries";
+import { getSocialData } from "@/lib/social-queries";
 import { readProfile, relationships } from "@/lib/profile-queries";
 import { parsePersonSlug } from "@/lib/person-agenda";
 import { parseDay, parseVista } from "@/lib/view-url";
@@ -31,7 +31,6 @@ export default async function CalendarPage({ searchParams }: Props) {
       <SocialBoard
         audience={{ id: user?.id ?? null, name: "", private: true, groups: [], follows: [], people: [], places: [], venueFollows: [], connected: false, syncGoing: false }}
         events={[]}
-        changes={[]}
         now={new Date().toISOString()}
         calendar
         person={{ id: profile.id, slug: profile.slug, name: profile.display_name }}
@@ -42,14 +41,11 @@ export default async function CalendarPage({ searchParams }: Props) {
     ? { id: profile.id, slug: profile.slug, name: profile.display_name }
     : null;
 
-  const [data, changes] = await Promise.all([
-    getSocialData({ includePast: true, profileId: person?.id }),
-    getChanges(),
-  ]);
+  const data = await getSocialData({ includePast: true, profileId: person?.id });
   const mode = parseVista(vista);
   const guest = !data.audience.id;
   if (mode === "lista" || (!mode && guest)) {
-    return <SocialBoard {...data} changes={changes} now={new Date().toISOString()} calendar person={person} />;
+    return <SocialBoard {...data} now={new Date().toISOString()} calendar person={person} />;
   }
   const extras = person || guest ? { personal: [], birthdays: [] } : await getCalendarExtras(data.audience.id!);
   const day = parseDay(fecha);

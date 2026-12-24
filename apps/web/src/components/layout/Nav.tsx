@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import { SignInLink } from "@/components/layout/SignInLink";
 import { profileMediaUrl } from "@/lib/profile-media";
 
@@ -65,7 +66,10 @@ export async function Nav() {
             <NavLinks profile={profile} signedIn={Boolean(user)} />
           </Suspense>
           {user ? (
-            <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} isAdmin={isAdmin} />
+            <div className="flex items-center gap-1">
+              <NotificationBell userId={user.id} />
+              <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} isAdmin={isAdmin} />
+            </div>
           ) : (
             <Suspense>
               <SignInLink />

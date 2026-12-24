@@ -15,6 +15,7 @@ export const ORIGENES = [
   "grupo",
   "invitacion",
   "ajustes",
+  "notificaciones",
   "onboarding",
   "agentes",
 ] as const;
@@ -94,6 +95,7 @@ export function origenDesdeUbicacion(
   if (pathname.startsWith("/events/")) return "publicar";
   if (pathname.startsWith("/auth/")) return "acceso";
   if (pathname.startsWith("/settings")) return "ajustes";
+  if (pathname.startsWith("/notificaciones")) return "notificaciones";
   if (pathname.startsWith("/grupos/")) return "grupo";
   if (pathname.startsWith("/invitacion/")) return "invitacion";
   if (pathname.startsWith("/onboarding")) return "onboarding";
