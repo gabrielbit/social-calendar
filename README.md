@@ -97,6 +97,9 @@ pnpm test:unit    # domain + api + worker
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |
 | `WORKER_BATCH_SIZE` | worker | Jobs por pase (default 10) |
+| `AI_SERVICE_URL` | api, worker | Servicio local de IA y embeddings (default `http://localhost:8000`) |
+| `AI_INTERNAL_TOKEN` | api, worker, ai | Token interno para `/v1/turns` y `/v1/embeddings` |
+| `SEARCH_INDEX_BATCH_SIZE` | worker | Eventos por lote de embeddings (default 8, máximo 32) |
 
 ## Migraciones
 
@@ -118,6 +121,8 @@ Procesa la tabla `outbox_jobs`:
 - **`google_sync_create|update|delete`** — stub de sync Google Calendar (tokens cifrados AES-256-GCM)
 - **`send_reminder_email`** — stub que loguea el envío
 - **`birthday_reminders_scan`** — consulta cumpleaños de la red y encola recordatorios agrupados
+- **`index_event_search`** — actualiza el índice híbrido de un evento (texto ahora, vector con el modelo local)
+- **`search_index_backfill`** — recorre por lotes el histórico o los documentos sin vector vigente
 
 Despliegue Railway: ver `apps/worker/railway.toml`. Para cron, programar `node dist/index.js --once`.
 
