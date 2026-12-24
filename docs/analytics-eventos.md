@@ -39,6 +39,7 @@ En GTM, un disparador de evento personalizado puede escuchar `muro-guardar-plan`
 | `publicar-ver-pagina` | Publicar o editar |
 | `acceso-ver-pagina` | Entrar o crear cuenta |
 | `ajustes-ver-pagina` | Ajustes |
+| `notificaciones-ver-pagina` | Notificaciones |
 | `grupo-ver-pagina` | Grupo |
 | `invitacion-ver-pagina` | Invitación |
 | `onboarding-ver-pagina` | Alta de perfil |
@@ -53,6 +54,7 @@ La primera carga la registra GTM. Las navegaciones siguientes también envían `
 | `nav-abrir-muro` | Lo último |
 | `nav-abrir-calendario` | Calendario |
 | `nav-abrir-perfil` | Perfil |
+| `nav-abrir-notificaciones` | Campanita de notificaciones |
 | `nav-crear-evento` | Publicar |
 | `nav-abrir-acceso` | Entrar |
 | `inicio-crear-cuenta` | Crear cuenta desde la portada |
@@ -151,4 +153,4 @@ En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abr
 | `ajustes-conectar-calendario` | Conectar Google u Outlook |
 | `ajustes-cambiar-calendario` | Activar o apagar el alta automática de «Voy» |
 | `ajustes-desconectar-calendario` | Desconectar calendario |
-| `muro-revisar-cambio` / `calendario-revisar-cambio` | Marcar un cambio como revisado |
+| `notificaciones-revisar-cambio` | Marcar un cambio como revisado |

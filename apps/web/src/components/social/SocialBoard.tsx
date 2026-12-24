@@ -5,24 +5,24 @@ import { useRouter,useSearchParams } from "next/navigation";
 import { useState,useEffect } from "react";
 import { CalendarDays,MapPin,Search,SlidersHorizontal,X } from "lucide-react";
 import { DEFAULT_TIMEZONE } from "@agenda/domain";
-import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,planMatchesSource,ranges,resolveSocialLayers,socialLayersKey,wallChronological,zonePreferenceKey,type PlanChange,type PlanRange,type SocialData } from "@/lib/social";
+import { collapseRecurringPlans,dateWindow,defaultLayers,filterPlans,planMatchesSource,ranges,resolveSocialLayers,socialLayersKey,wallChronological,zonePreferenceKey,type PlanRange,type SocialData } from "@/lib/social";
 import { parsePersonSlug } from "@/lib/person-agenda";
 import { hasSharedFilter,parseDay,parseRange,parseZone } from "@/lib/view-url";
 import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
 import { GroupManager } from "./Groups";
-import { Changes,useWeeklyVisit } from "./Updates";
+import { useWeeklyVisit } from "./Updates";
 import { ShareViewButton } from "./ShareViewButton";
 import { capaAnalytics, track } from "@/lib/analytics";
 import type { AgendaPerson } from "@/lib/person-agenda";
 
-type BoardProps=SocialData & {calendar?:boolean;changes:PlanChange[]; now:string; person?:AgendaPerson|null};
+type BoardProps=SocialData & {calendar?:boolean; now:string; person?:AgendaPerson|null};
 
 function store(key:string,value:string) {
   try{localStorage.setItem(key,value)}catch{/* Session-only preferences. */}
 }
 
-export function SocialBoard({events,audience,calendar=false,changes,now,person=null}:BoardProps) {
+export function SocialBoard({events,audience,calendar=false,now,person=null}:BoardProps) {
   const params=useSearchParams();
   const router=useRouter();
   const range=parseRange(params.get("rango"));
@@ -228,9 +228,7 @@ export function SocialBoard({events,audience,calendar=false,changes,now,person=n
       <Link className="text-accent underline" href={url({persona:null})} onClick={()=>track("calendario","filtro","persona",{valor:"quitar"})}>Volver a tus agendas</Link>
     </p>}
     {bounds.end&&!day&&<p className="mb-3 text-sm text-ink-muted">{fmt.format(bounds.start)} – {fmt.format(new Date(+bounds.end-1))}
-      {since?` · ${newCount?`${newCount} ${newCount===1?"plan nuevo":"planes nuevos"}`:changes.length?"Sin planes nuevos":"Estás al día"}`:""}
-      {changes.length?` · ${changes.length} ${changes.length===1?"cambio":"cambios"}`:""}</p>}
-    <Changes changes={changes}/>
+      {since?` · ${newCount?`${newCount} ${newCount===1?"plan nuevo":"planes nuevos"}`:"Estás al día"}`:""}</p>}
     {calendar?<EventDayList events={data.slice(0,limit)} audience={audience} empty={empty} since={since} stickyDays/>:
         data.length?data.slice(0,limit).map(event=><EventRow key={event.occurrence_id} event={event} audience={audience} context="wall" since={since}/>):empty}
     {data.length>limit&&<button className="btn-secondary mt-5" onClick={()=>{track(origen,"ver","mas");const next=limit+30;setLimit(next);try{sessionStorage.setItem(`agenda:limit:${locationKey}:${params.toString()}`,String(next))}catch{/* Optional. */}}}>Ver más planes</button>}

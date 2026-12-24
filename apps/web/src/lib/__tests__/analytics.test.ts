@@ -41,6 +41,7 @@ test("la ruta se clasifica por superficie", () => {
   assert.equal(origenDesdeUbicacion("/explorar", "q=tango", false), "explorar");
   assert.equal(origenDesdeUbicacion("/events/new", "", true), "publicar");
   assert.equal(origenDesdeUbicacion("/auth/login", "", false), "acceso");
+  assert.equal(origenDesdeUbicacion("/notificaciones", "", true), "notificaciones");
 });
 
 test("las capas usan nombres legibles y no envían datos personales", () => {
