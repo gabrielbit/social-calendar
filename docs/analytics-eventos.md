@@ -146,5 +146,6 @@ En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abr
 | `onboarding-guardar-perfil` | Elegir usuario |
 | `ajustes-guardar-perfil` | Guardar ajustes |
 | `ajustes-conectar-calendario` | Conectar Google u Outlook |
+| `ajustes-cambiar-calendario` | Activar o apagar el alta automática de «Voy» |
 | `ajustes-desconectar-calendario` | Desconectar calendario |
 | `muro-revisar-cambio` / `calendario-revisar-cambio` | Marcar un cambio como revisado |

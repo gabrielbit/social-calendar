@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { handleRouteError } from "../lib/route-errors.js";
 import {
-  calendarStatus, disconnectCalendar, dismissOffer, finishCalendar, providers, startCalendar,
+  calendarStatus, disconnectCalendar, dismissOffer, finishCalendar, providers, setGoingSync, startCalendar,
 } from "../services/calendar-sync.js";
 
 const params = z.object({ provider: z.enum(providers) });
@@ -23,13 +23,21 @@ const calendarRoutes: FastifyPluginAsync = async (app) => {
   app.post("/calendar/dismiss", async (req) => dismissOffer(req.user.id));
 
   app.post("/calendar/:provider/connect", async (req) => {
-    const { email, occurrenceId } = context.extend({ email: z.string().trim().email().max(254) }).parse(req.body);
-    return startCalendar(req.user.id, params.parse(req.params).provider, email, occurrenceId);
+    const { email, occurrenceId, syncGoing } = context.extend({
+      email: z.string().trim().email().max(254),
+      syncGoing: z.boolean(),
+    }).parse(req.body);
+    return startCalendar(req.user.id, params.parse(req.params).provider, email, syncGoing, occurrenceId);
   });
 
   app.post("/calendar/:provider/callback", async (req) => {
     const { state, code } = callback.parse(req.body);
     return finishCalendar(req.user.id, params.parse(req.params).provider, state, code);
+  });
+
+  app.post("/calendar/:provider/going-sync", async (req) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    return setGoingSync(req.user.id, params.parse(req.params).provider, enabled);
   });
 
   app.post("/calendar/:provider/disconnect", async (req) => {
