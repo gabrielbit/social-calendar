@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { track } from "@/lib/analytics";
 
 export function ExploreSearchForm({
@@ -9,6 +10,13 @@ export function ExploreSearchForm({
   q: string;
   hidden: { name: string; value: string }[];
 }) {
+  const timezoneRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (timezoneRef.current && zone) timezoneRef.current.value = zone;
+  }, []);
+
   return (
     <form
       action="/explorar"
@@ -27,8 +35,9 @@ export function ExploreSearchForm({
         defaultValue={q}
         maxLength={120}
         aria-label="Buscar personas y planes"
-        placeholder="Nombre, @usuario o título del plan"
+        placeholder="Persona, lugar, plan o recuerdo"
       />
+      <input ref={timezoneRef} type="hidden" name="timezone" defaultValue="" />
       {hidden.map((field) => (
         <input key={field.name} type="hidden" name={field.name} value={field.value} />
       ))}
