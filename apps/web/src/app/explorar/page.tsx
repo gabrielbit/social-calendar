@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ExploreFilters } from "@/components/explore/ExploreFilters";
 import { ExploreSearchForm } from "@/components/explore/ExploreSearchForm";
 import { FollowButton } from "@/components/agenda/FollowButton";
+import { VenueCard, type VenueCardData } from "@/components/venues/VenueCard";
 import { EventDayList } from "@/components/events/EventDayList";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -14,7 +15,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Explorar",
-  description: "Buscá personas y planes por nombre, fecha, tema o zona.",
+  description: "Buscá personas, lugares y planes por nombre, fecha, tema o zona.",
 };
 
 type Props = {
@@ -33,7 +34,8 @@ export default async function ExplorarPage({ searchParams }: Props) {
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().replace(/^@/, "").slice(0, 120) : "";
   const db = await createClient();
-  const [tags, plans, people, auth] = await Promise.all([
+  const zone = typeof params.zone === "string" ? params.zone : "";
+  const [tags, plans, people, auth, places] = await Promise.all([
     getFeaturedTags(50),
     db.rpc("search_plans", {
       p_query: q,
@@ -44,15 +46,18 @@ export default async function ExplorarPage({ searchParams }: Props) {
     }),
     q ? db.rpc("search_people", { p_query: q }) : { data: [], error: null },
     q ? db.auth.getUser() : { data: { user: null } },
+    q || zone ? db.rpc("search_places", { p_query: q, p_zone: zone }) : { data: [] },
   ]);
   const profiles = (people.data ?? []) as Person[];
   const user = auth.data.user;
   const { following, pending } = await relationships(user?.id, profiles.map((person) => person.id));
+  // Si la base todavía no tiene la función, la sección no aparece.
+  const venues = (places.data ?? []) as VenueCardData[];
   const results = (plans.data ?? []) as ExploreResult[];
 
   return (
     <Container className="py-8 sm:py-12">
-      <PageHeader title="Explorar" description="Buscá una persona o un plan." />
+      <PageHeader title="Explorar" description="Buscá una persona, un lugar o un plan." />
       <ExploreSearchForm
         q={q}
         hidden={(["from", "to", "tag", "zone"] as const).flatMap((key) => params[key] ? [{ name: key, value: params[key]! }] : [])}
@@ -75,6 +80,19 @@ export default async function ExplorarPage({ searchParams }: Props) {
                     isPrivate={person.is_private} initialFollowing={following.has(person.id)}
                     initialPending={pending.has(person.id)} loggedIn={Boolean(user)} origen="explorar" />
                 ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {venues.length > 0 ? (
+        <section className="mb-8" aria-label="Lugares">
+          <h2 className="mb-3 text-lg font-medium">Lugares</h2>
+          <ul className="grid gap-3 md:grid-cols-2">
+            {venues.map((venue) => (
+              <li key={venue.id}>
+                <VenueCard venue={venue} origen="explorar" />
               </li>
             ))}
           </ul>

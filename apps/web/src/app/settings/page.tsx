@@ -5,7 +5,9 @@ import { McpConnections } from "@/components/settings/McpConnections";
 import { CalendarSettings } from "@/components/settings/CalendarOffer";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { VenueCard } from "@/components/venues/VenueCard";
 import { createClient } from "@/lib/supabase/server";
+import { readOwnVenues } from "@/lib/venue-queries";
 
 export default async function SettingsPage() {
   const supabase = await createClient();
@@ -44,6 +46,8 @@ export default async function SettingsPage() {
     .eq("user_id", user.id)
     .maybeSingle();
 
+  const venues = await readOwnVenues(user.id);
+
   return (
     <Container className="py-10 sm:py-14">
       <div className="mx-auto max-w-lg">
@@ -55,6 +59,22 @@ export default async function SettingsPage() {
           googleConnected={calendarConn?.status === "active"}
           agentEnabled={Boolean(entitlement?.enabled)}
         />
+
+        {venues.length > 0 ? (
+          <section className="mt-8" aria-labelledby="tus-lugares">
+            <h2 id="tus-lugares" className="text-lg font-medium text-ink">Tus lugares</h2>
+            <p className="mt-1 text-pretty text-sm text-ink-muted">
+              Entrá al perfil para cambiar la portada, la ubicación, las redes y el contacto.
+            </p>
+            <ul className="mt-4 space-y-2">
+              {venues.map((venue) => (
+                <li key={venue.id}>
+                  <VenueCard venue={venue} origen="ajustes" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <CalendarSettings className="mt-8" />
 
