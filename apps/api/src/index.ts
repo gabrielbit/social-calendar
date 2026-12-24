@@ -1,11 +1,13 @@
 import { buildApp } from "./app.js";
 import { env } from "./config.js";
 import { createServiceClient } from "./lib/supabase.js";
+import { ensureFirstAdmin } from "./services/catalog-admin.js";
 import { ensurePlatformPublisher, reassignCatalogFromSources } from "./services/catalog-publisher.js";
 
 async function bootstrapCatalog(log: { info: (obj: unknown, msg?: string) => void; warn: (obj: unknown, msg?: string) => void }) {
   try {
     const publisher = await ensurePlatformPublisher();
+    await ensureFirstAdmin();
     const { data } = await createServiceClient()
       .from("app_settings")
       .select("value")

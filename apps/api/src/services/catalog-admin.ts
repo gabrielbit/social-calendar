@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { catalogSchemaError, missingCatalogSchema } from "../lib/schema-compat.js";
 import { createServiceClient } from "../lib/supabase.js";
-import { venueSlugBase } from "./venues.js";
+import { hasVenuePlacesSchema, venueSlugBase } from "./venues.js";
 import {
   catalogSourceSlugs,
   ensurePlatformPublisher,
@@ -30,14 +31,42 @@ function httpError(statusCode: number, message: string): Error {
   return Object.assign(new Error(message), { statusCode });
 }
 
+function throwIfSchemaMissing(error: { code?: string; message: string } | null): void {
+  if (!error) return;
+  if (missingCatalogSchema(error)) throw catalogSchemaError(error);
+  throw new Error(error.message);
+}
+
 export async function isAdmin(userId: string): Promise<boolean> {
   const { data, error } = await createServiceClient()
     .from("admin_users")
     .select("user_id")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   return Boolean(data);
+}
+
+export async function ensureFirstAdmin(): Promise<void> {
+  const db = createServiceClient();
+  const { count, error } = await db.from("admin_users").select("user_id", { count: "exact", head: true });
+  if (error) {
+    if (missingCatalogSchema(error)) return;
+    throw new Error(error.message);
+  }
+  if ((count ?? 0) > 0) return;
+
+  const { data: profile, error: profileError } = await db
+    .from("profiles")
+    .select("id")
+    .eq("slug", "gabimarin")
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (profileError) throw new Error(profileError.message);
+  if (!profile) return;
+
+  const { error: insertError } = await db.from("admin_users").upsert({ user_id: profile.id });
+  throwIfSchemaMissing(insertError);
 }
 
 export async function assertAdmin(userId: string): Promise<void> {
@@ -72,19 +101,19 @@ export async function listCatalogPlaces(): Promise<AdminPlace[]> {
   }
 
   const { data: watched, error: watchedError } = await db.from("catalog_places").select("venue_id");
-  if (watchedError) throw new Error(watchedError.message);
+  throwIfSchemaMissing(watchedError);
   const ids = [...new Set([...counts.keys(), ...(watched ?? []).map((row) => row.venue_id as string)])];
   if (ids.length === 0) return [];
 
   const [{ data: venues, error: venuesError }, { data: places, error: placesError }, { data: sources, error: sourcesError }] =
     await Promise.all([
-      db.from("venues").select("id, name, slug, kind, address, city, zone, website_url").in("id", ids),
+      db.from("venues").select("*").in("id", ids),
       db.from("catalog_places").select("*").in("venue_id", ids),
       db.from("catalog_sources").select("id, venue_id, kind, url, enabled").in("venue_id", ids),
     ]);
-  if (venuesError) throw new Error(venuesError.message);
-  if (placesError) throw new Error(placesError.message);
-  if (sourcesError) throw new Error(sourcesError.message);
+  throwIfSchemaMissing(venuesError);
+  throwIfSchemaMissing(placesError);
+  throwIfSchemaMissing(sourcesError);
 
   const placeById = new Map((places ?? []).map((row) => [row.venue_id as string, row]));
   const sourcesByVenue = new Map<string, AdminPlace["sources"]>();
@@ -105,12 +134,12 @@ export async function listCatalogPlaces(): Promise<AdminPlace[]> {
       return {
         venueId: venue.id as string,
         name: venue.name as string,
-        slug: (venue.slug as string | null) ?? null,
-        kind: (venue.kind as string | null) ?? "address",
+        slug: ((venue as { slug?: string | null }).slug as string | null) ?? null,
+        kind: ((venue as { kind?: string | null }).kind as string | null) ?? "address",
         address: (venue.address as string | null) ?? null,
         city: (venue.city as string | null) ?? null,
         zone: (venue.zone as string | null) ?? null,
-        websiteUrl: (venue.website_url as string | null) ?? null,
+        websiteUrl: ((venue as { website_url?: string | null }).website_url as string | null) ?? null,
         eventCount: counts.get(venue.id as string) ?? 0,
         watch: Boolean(place?.watch),
         lastSyncedAt: (place?.last_synced_at as string | null) ?? null,
@@ -124,11 +153,12 @@ export async function listCatalogPlaces(): Promise<AdminPlace[]> {
 
 export async function setPlaceWatch(venueId: string, watch: boolean): Promise<void> {
   const db = createServiceClient();
-  const { data: venue, error } = await db.from("venues").select("id, kind, slug, name").eq("id", venueId).maybeSingle();
-  if (error) throw new Error(error.message);
+  const placesReady = await hasVenuePlacesSchema();
+  const { data: venue, error } = await db.from("venues").select("*").eq("id", venueId).maybeSingle();
+  throwIfSchemaMissing(error);
   if (!venue) throw httpError(404, "Lugar no encontrado");
 
-  if (watch && venue.kind !== "place") {
+  if (watch && placesReady && (venue as { kind?: string | null }).kind !== "place") {
     const publisher = await ensurePlatformPublisher();
     const slug = await nextSlug(venueSlugBase(String(venue.name)));
     const { error: promoteError } = await db
@@ -140,7 +170,7 @@ export async function setPlaceWatch(venueId: string, watch: boolean): Promise<vo
         updated_at: new Date().toISOString(),
       })
       .eq("id", venueId);
-    if (promoteError) throw new Error(promoteError.message);
+    throwIfSchemaMissing(promoteError);
   }
 
   const { error: upsertError } = await db.from("catalog_places").upsert({
@@ -148,7 +178,7 @@ export async function setPlaceWatch(venueId: string, watch: boolean): Promise<vo
     watch,
     updated_at: new Date().toISOString(),
   });
-  if (upsertError) throw new Error(upsertError.message);
+  throwIfSchemaMissing(upsertError);
 }
 
 async function nextSlug(base: string): Promise<string> {
@@ -174,13 +204,16 @@ export async function addCatalogSource(venueId: string, input: unknown) {
     .select("id, kind, url, enabled")
     .single();
   if (error?.code === "23505") throw httpError(409, "Esa fuente ya está cargada");
-  if (error || !data) throw new Error(error?.message ?? "No se pudo guardar la fuente");
+  if (error || !data) {
+    throwIfSchemaMissing(error);
+    throw new Error(error?.message ?? "No se pudo guardar la fuente");
+  }
   return data;
 }
 
 export async function removeCatalogSource(sourceId: string): Promise<void> {
   const { error } = await createServiceClient().from("catalog_sources").delete().eq("id", sourceId);
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
 }
 
 const NewPlaceSchema = z.object({
@@ -196,33 +229,41 @@ const NewPlaceSchema = z.object({
 export async function createCatalogPlace(input: unknown): Promise<AdminPlace> {
   const parsed = NewPlaceSchema.parse(input);
   const publisher = await ensurePlatformPublisher();
-  const slug = await nextSlug(venueSlugBase(parsed.name));
   const now = new Date().toISOString();
   const db = createServiceClient();
-  const { data: venue, error } = await db
-    .from("venues")
-    .insert({
-      name: parsed.name,
-      kind: "place",
-      slug,
-      address: parsed.address ?? null,
-      city: parsed.city ?? null,
-      zone: parsed.zone ?? null,
-      website_url: parsed.websiteUrl ?? null,
-      created_by: publisher.id,
-      owner_id: publisher.id,
-      updated_at: now,
-    })
-    .select("id")
-    .single();
-  if (error || !venue) throw new Error(error?.message ?? "No se pudo crear el lugar");
+  const placesReady = await hasVenuePlacesSchema();
+  const insert = placesReady
+    ? {
+        name: parsed.name,
+        kind: "place",
+        slug: await nextSlug(venueSlugBase(parsed.name)),
+        address: parsed.address ?? null,
+        city: parsed.city ?? null,
+        zone: parsed.zone ?? null,
+        website_url: parsed.websiteUrl ?? null,
+        created_by: publisher.id,
+        owner_id: publisher.id,
+        updated_at: now,
+      }
+    : {
+        name: parsed.name,
+        address: parsed.address ?? null,
+        city: parsed.city ?? null,
+        zone: parsed.zone ?? null,
+        created_by: publisher.id,
+      };
+  const { data: venue, error } = await db.from("venues").insert(insert as never).select("id").single();
+  if (error || !venue) {
+    throwIfSchemaMissing(error);
+    throw new Error(error?.message ?? "No se pudo crear el lugar");
+  }
 
   const { error: placeError } = await db.from("catalog_places").insert({
     venue_id: venue.id,
     watch: parsed.watch,
     updated_at: now,
   });
-  if (placeError) throw new Error(placeError.message);
+  throwIfSchemaMissing(placeError);
 
   const sources = [
     ...(parsed.websiteUrl ? [{ kind: "website" as const, url: parsed.websiteUrl }] : []),
@@ -232,7 +273,7 @@ export async function createCatalogPlace(input: unknown): Promise<AdminPlace> {
     const { error: sourceError } = await db.from("catalog_sources").insert(
       sources.map((source) => ({ venue_id: venue.id, kind: source.kind, url: source.url, enabled: true })),
     );
-    if (sourceError && sourceError.code !== "23505") throw new Error(sourceError.message);
+    if (sourceError && sourceError.code !== "23505") throwIfSchemaMissing(sourceError);
   }
 
   const places = await listCatalogPlaces();
@@ -246,7 +287,7 @@ export async function listReviewCriteria() {
     .from("catalog_review_criteria")
     .select("key, label, description, enabled, sort_order")
     .order("sort_order");
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   return data ?? [];
 }
 
@@ -257,7 +298,7 @@ export async function updateReviewCriteria(items: Array<{ key: string; enabled: 
       .from("catalog_review_criteria")
       .update({ enabled: item.enabled })
       .eq("key", item.key);
-    if (error) throw new Error(error.message);
+    throwIfSchemaMissing(error);
   }
   return listReviewCriteria();
 }
@@ -268,7 +309,7 @@ export async function listAdmins() {
     .from("admin_users")
     .select("user_id, created_at")
     .order("created_at");
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   const ids = (data ?? []).map((row) => row.user_id as string);
   const { data: profiles, error: profileError } = ids.length
     ? await db.from("profiles").select("id, slug, display_name").in("id", ids)
@@ -300,7 +341,7 @@ export async function addAdminBySlug(slug: string, addedBy: string) {
     user_id: profile.id,
     added_by: addedBy,
   });
-  if (insertError) throw new Error(insertError.message);
+  throwIfSchemaMissing(insertError);
   return listAdmins();
 }
 
@@ -309,11 +350,11 @@ export async function removeAdmin(userId: string, actorId: string) {
   const { count, error: countError } = await db
     .from("admin_users")
     .select("user_id", { count: "exact", head: true });
-  if (countError) throw new Error(countError.message);
+  throwIfSchemaMissing(countError);
   if ((count ?? 0) <= 1) throw httpError(400, "Tiene que quedar al menos un admin");
   if (userId === actorId && (count ?? 0) <= 1) throw httpError(400, "No podés quitar el último admin");
   const { error } = await db.from("admin_users").delete().eq("user_id", userId);
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   return listAdmins();
 }
 
@@ -324,7 +365,7 @@ export async function listPendingReviews() {
     .eq("status", "pending")
     .order("created_at", { ascending: false })
     .limit(50);
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   return (data ?? []).map((row) => {
     const venue = Array.isArray(row.venues) ? row.venues[0] : row.venues;
     return {
@@ -345,7 +386,7 @@ export async function listRecentRuns() {
     .select("id, started_at, finished_at, status, summary")
     .order("started_at", { ascending: false })
     .limit(10);
-  if (error) throw new Error(error.message);
+  throwIfSchemaMissing(error);
   return data ?? [];
 }
 

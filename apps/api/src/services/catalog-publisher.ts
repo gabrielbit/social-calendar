@@ -5,6 +5,7 @@ import {
   PLATFORM_PUBLISHER_SLUG,
 } from "@agenda/domain";
 import { randomBytes } from "node:crypto";
+import { catalogSchemaError, missingCatalogSchema } from "../lib/schema-compat.js";
 import { createServiceClient } from "../lib/supabase.js";
 
 export type PlatformPublisher = {
@@ -25,7 +26,10 @@ async function setting(key: string): Promise<unknown> {
     .select("value")
     .eq("key", key)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (missingCatalogSchema(error)) throw catalogSchemaError(error);
+    throw new Error(error.message);
+  }
   return data?.value ?? null;
 }
 
@@ -33,7 +37,10 @@ async function saveSetting(key: string, value: unknown): Promise<void> {
   const { error } = await createServiceClient()
     .from("app_settings")
     .upsert({ key, value, updated_at: new Date().toISOString() });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (missingCatalogSchema(error)) throw catalogSchemaError(error);
+    throw new Error(error.message);
+  }
 }
 
 async function findAuthUserId(email: string): Promise<string | null> {
