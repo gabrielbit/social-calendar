@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { calendarEncryptionKey, calendarSyncEnabled } from "@agenda/domain";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const candidates = [
@@ -34,8 +35,9 @@ const EnvSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  CALENDAR_SYNC_ENABLED: z.string().optional().transform((value) => value === "true"),
+  CALENDAR_SYNC_ENABLED: z.boolean(),
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  GOOGLE_TOKEN_ENCRYPTION_KEY: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   MICROSOFT_CLIENT_ID: z.string().optional(),
@@ -52,7 +54,12 @@ const EnvSchema = z.object({
 export type Env = z.infer<typeof EnvSchema>;
 
 function parseEnv(): Env {
-  const result = EnvSchema.safeParse(process.env);
+  const calendarKey = calendarEncryptionKey(process.env);
+  const result = EnvSchema.safeParse({
+    ...process.env,
+    CALENDAR_SYNC_ENABLED: calendarSyncEnabled(process.env),
+    TOKEN_ENCRYPTION_KEY: calendarKey ?? process.env.TOKEN_ENCRYPTION_KEY,
+  });
   if (!result.success) {
     const details = result.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)

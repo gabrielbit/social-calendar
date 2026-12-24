@@ -35,7 +35,10 @@ Railway → servicio API → **Settings**:
 - `DATABASE_URL` — URI de Postgres de Supabase (Project Settings → Database). Usá modo sesión o conexión directa, no el pooler en modo transacción. El pre-deploy de Railway corre `supabase/migrations` con esta URI. La service role no alcanza para crear tablas.
 - `APP_URL` (URL Vercel)
 - `CORS_ORIGIN` (URL Vercel)
-- `GOOGLE_TOKEN_ENCRYPTION_KEY` (`openssl rand -hex 32`)
+- `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` de la conexión con Google Calendar
+- `TOKEN_ENCRYPTION_KEY` (`openssl rand -hex 32`). Si el servicio ya tiene `GOOGLE_TOKEN_ENCRYPTION_KEY` con ese mismo formato, también sirve
+- `CALENDAR_SYNC_ENABLED=false` solo si hay que apagar la conexión. Si la variable no está, la API la activa cuando las credenciales y la clave están cargadas
+- Las mismas variables de calendario tienen que estar en el worker, que es quien copia los «Voy»
 
 ## Migraciones
 
