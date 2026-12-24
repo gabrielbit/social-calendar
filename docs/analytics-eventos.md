@@ -55,6 +55,7 @@ La primera carga la registra GTM. Las navegaciones siguientes también envían `
 | `nav-abrir-calendario` | Calendario |
 | `nav-abrir-perfil` | Perfil |
 | `nav-abrir-notificaciones` | Campanita de notificaciones |
+| `notificaciones-abrir-seccion` | Enlace del desplegable a la sección de notificaciones |
 | `nav-crear-evento` | Publicar |
 | `nav-abrir-acceso` | Entrar |
 | `inicio-crear-cuenta` | Crear cuenta desde la portada |
