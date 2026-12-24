@@ -2,7 +2,16 @@
 
 import { useEffect, useState } from "react";
 
+/** Alto / ancho a partir del cual una tarjeta del calendario pasa a ser alta. */
 export const VERTICAL_RATIO = 1.08;
+
+/**
+ * En el detalle, el flyer va a la izquierda salvo que sea más ancho que alto.
+ * Las cuadradas van al costado porque la franja de arriba les corta el centro.
+ */
+export function flyerGoesBeside(ratio: number | null): boolean {
+  return ratio !== null && ratio >= 1;
+}
 
 const ratioCache = new Map<string, number>();
 
