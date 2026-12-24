@@ -35,3 +35,28 @@ jobs:
 
       - name: Test
         run: pnpm --filter @agenda/domain --filter @agenda/api --filter @agenda/worker --filter @agenda/mobile --filter @agenda/web test
+
+  ai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/ai/requirements-dev.txt
+
+      - name: Install CPU PyTorch
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install AI dependencies
+        run: pip install -r apps/ai/requirements-dev.txt
+
+      - name: Test local embeddings
+        working-directory: apps/ai
+        env:
+          AI_INTERNAL_TOKEN: dev-ai-token
+        run: pytest

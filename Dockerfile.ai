@@ -9,10 +9,15 @@ FROM python:3.12-slim-bookworm
 WORKDIR /app
 
 COPY apps/ai/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# CPU wheels: el servicio genera vectores en local y no necesita CUDA.
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY apps/ai ./apps/ai
 WORKDIR /app/apps/ai
+
+# Baja los pesos en el build para que el runtime no dependa de Hugging Face.
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small', device='cpu')"
 
 ENV PYTHONUNBUFFERED=1
 # Railway inyecta PORT y el healthcheck pega ahí, no en 8000.
