@@ -5,6 +5,7 @@ import Fastify, { type FastifyServerOptions } from "fastify";
 import { corsOrigins, env } from "./config.js";
 import authPlugin from "./plugins/auth.js";
 import activityRoutes from "./routes/activity.js";
+import adminRoutes from "./routes/admin.js";
 import agentRoutes from "./routes/agent.js";
 import calendarRoutes from "./routes/calendar.js";
 import communityRoutes from "./routes/community.js";
@@ -73,6 +74,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
       await api.register(moderationRoutes);
       await api.register(activityRoutes);
       await api.register(agentRoutes);
+      await api.register(adminRoutes);
       await api.register(oauthAccountRoutes, { prefix: "/oauth" });
     },
     { prefix: "/api" },

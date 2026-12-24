@@ -46,6 +46,7 @@ const EnvSchema = z.object({
   CORS_ORIGIN: z.string().min(1),
   AI_SERVICE_URL: z.string().url().default("http://localhost:8000"),
   AI_INTERNAL_TOKEN: z.string().min(8).default("dev-ai-token"),
+  CATALOG_INTERNAL_TOKEN: z.string().min(8).default("dev-catalog-token"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

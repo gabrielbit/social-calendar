@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Agenda Comunidad",
+    "name": "Agenda Social",
     "slug": "agenda-comunidad",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -50,8 +50,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Agenda Comunidad usa tus fotos para el flyer del plan.",
-          "cameraPermission": "Agenda Comunidad usa la cámara para el flyer del plan.",
+          "photosPermission": "Agenda Social usa tus fotos para el flyer del plan.",
+          "cameraPermission": "Agenda Social usa la cámara para el flyer del plan.",
           "microphonePermission": false
         }
       ]

@@ -55,7 +55,7 @@ export function AgentGuide() {
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-muted">
           <li>Abrí Claude y andá a Plugins.</li>
           <li>Tocá Agregar y después Agregar conector personalizado.</li>
-          <li>Pegá la URL de arriba. Si pide un nombre, usá Agenda Comunidad.</li>
+          <li>Pegá la URL de arriba. Si pide un nombre, usá Agenda Social.</li>
           <li>Dejá Método de inicio de sesión en OAuth y Cliente OAuth en Registro automático (DCR). No hace falta client ID ni secreto.</li>
           <li>Tocá Agregar. Si el conector queda en Sin conectar, tocá Conectar.</li>
           <li>Cuando Claude te mande a Agenda, iniciá sesión y tocá Autorizar.</li>
@@ -67,10 +67,10 @@ export function AgentGuide() {
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-muted">
           <li>En ChatGPT web, abrí Plugins.</li>
           <li>Tocá el botón + y elegí Agregar servidor MCP personalizado.</li>
-          <li>Poné un nombre, por ejemplo Agenda Comunidad, y pegá la URL de arriba.</li>
+          <li>Poné un nombre, por ejemplo Agenda Social, y pegá la URL de arriba.</li>
           <li>Elegí autenticación OAuth, aceptá el aviso y creá el plugin.</li>
           <li>Cuando ChatGPT te mande a Agenda, iniciá sesión y tocá Autorizar.</li>
-          <li>En el chat, escribí @ y elegí Agenda Comunidad para usarla.</li>
+          <li>En el chat, escribí @ y elegí Agenda Social para usarla.</li>
         </ol>
         <p className="mt-3 text-xs text-ink-muted">
           En ChatGPT, los conectores MCP personalizados dependen del plan y de los permisos del espacio de trabajo.

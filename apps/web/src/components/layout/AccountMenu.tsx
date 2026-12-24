@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Settings, Share2 } from "lucide-react";
+import { LogOut, Settings, Share2, Shield } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -12,9 +12,10 @@ type AccountMenuProps = {
   name: string;
   avatarUrl: string | null;
   profilePath: string;
+  isAdmin?: boolean;
 };
 
-export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) {
+export function AccountMenu({ name, avatarUrl, profilePath, isAdmin = false }: AccountMenuProps) {
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -87,6 +88,17 @@ export function AccountMenu({ name, avatarUrl, profilePath }: AccountMenuProps) 
               <Share2 className="size-4 text-ink-faint" aria-hidden />
               {copied ? "Enlace copiado" : "Compartir mi perfil"}
             </button>
+          ) : null}
+          {isAdmin ? (
+            <Link
+              href="/admin"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-white/[0.04]"
+            >
+              <Shield className="size-4 text-ink-faint" aria-hidden />
+              Admin
+            </Link>
           ) : null}
           <Link
             href="/settings"

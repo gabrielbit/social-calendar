@@ -1,9 +1,8 @@
+import { APP_NAME, APP_TAGLINE } from "@agenda/domain";
 import { formatEventClock, formatEventDate } from "./dates";
 import { profileTypeLabel } from "./labels";
 
-export const APP_NAME = "Agenda Comunidad";
-export const APP_TAGLINE =
-  "Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.";
+export { APP_NAME, APP_TAGLINE };
 
 const MEDIA_MARKERS = [
   "/storage/v1/object/public/media/",

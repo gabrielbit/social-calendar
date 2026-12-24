@@ -30,6 +30,7 @@ export async function Nav() {
 
   let profile = "/";
   let avatarUrl = user ? googleAvatarUrl(user) : null;
+  let isAdmin = false;
   if (user) {
     const { data } = await supabase
       .from("profiles_public")
@@ -38,6 +39,12 @@ export async function Nav() {
       .maybeSingle();
     profile = data ? `/a/${data.slug}` : "/onboarding";
     avatarUrl = data ? profileMediaUrl(data.avatar_url) : googleAvatarUrl(user);
+    const { data: admin } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    isAdmin = Boolean(admin);
   }
 
   return (
@@ -58,7 +65,7 @@ export async function Nav() {
             <NavLinks profile={profile} signedIn={Boolean(user)} />
           </Suspense>
           {user ? (
-            <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} />
+            <AccountMenu name={name} avatarUrl={avatarUrl} profilePath={profile} isAdmin={isAdmin} />
           ) : (
             <Suspense>
               <SignInLink />

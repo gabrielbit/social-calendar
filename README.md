@@ -1,4 +1,4 @@
-# Agenda Comunidad
+# Agenda Social
 
 Agenda pública composable para promotores, artistas y organizadores. Cada perfil publica eventos propios y puede curar eventos de otras agendas manteniendo la atribución al autor original.
 
@@ -94,6 +94,12 @@ pnpm test:unit    # domain + api + worker
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |
 | `WORKER_BATCH_SIZE` | worker | Jobs por pase (default 10) |
+
+## Admin y catálogo
+
+`/admin` deja configurar lugares, fuentes, criterios de revisión y usuarios admin.
+Al arrancar, la API crea el perfil publicador **Agenda Social** y reasigna los eventos públicos de los perfiles de origen (por defecto `@gabimarin`).
+El worker pide una sincronización diaria a la API.
 
 ## Worker (`@agenda/worker`)
 

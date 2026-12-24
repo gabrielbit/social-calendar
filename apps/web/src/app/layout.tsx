@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { DM_Sans } from "next/font/google";
+import { APP_NAME, APP_TAGLINE } from "@agenda/domain";
 import { AnalyticsPageViews } from "@/components/analytics/AnalyticsPageViews";
 import { GoogleTagManager, GoogleTagManagerNoScript } from "@/components/analytics/GoogleTagManager";
 import { Nav } from "@/components/layout/Nav";
@@ -14,28 +15,25 @@ const sans = DM_Sans({
   display: "swap",
 });
 
-const APP_DESCRIPTION =
-  "Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.";
-
 export const metadata: Metadata = {
   title: {
-    default: "Agenda Comunidad",
-    template: "%s · Agenda Comunidad",
+    default: APP_NAME,
+    template: `%s · ${APP_NAME}`,
   },
-  description: APP_DESCRIPTION,
+  description: APP_TAGLINE,
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
-  applicationName: "Agenda Comunidad",
+  applicationName: APP_NAME,
   openGraph: {
-    title: "Agenda Comunidad",
-    description: APP_DESCRIPTION,
+    title: APP_NAME,
+    description: APP_TAGLINE,
     type: "website",
     locale: "es_AR",
-    siteName: "Agenda Comunidad",
+    siteName: APP_NAME,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Agenda Comunidad",
-    description: APP_DESCRIPTION,
+    title: APP_NAME,
+    description: APP_TAGLINE,
   },
 };
 

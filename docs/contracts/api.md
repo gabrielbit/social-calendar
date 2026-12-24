@@ -1,9 +1,23 @@
-# Contrato REST — Agenda Comunidad API
+# Contrato REST — Agenda Social API
 
 Base URL local: `http://localhost:3001`  
 Autenticación: `Authorization: Bearer <supabase_jwt>` (excepto health y lecturas públicas).
 
 Prefijo de negocio: `/api`
+
+## Admin y catálogo
+
+Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_users`.
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/api/admin/overview` | Lugares, criterios, admins, revisiones y corridas |
+| POST | `/api/admin/reassign` | Reasigna el catálogo público al perfil Agenda Social |
+| PATCH | `/api/admin/places/:venueId` | Marca si el lugar se mantiene actualizado |
+| POST | `/api/admin/places` | Alta de lugar |
+| POST | `/api/admin/sync` | Corre la actualización ahora |
+| PATCH | `/api/admin/criteria` | Edita criterios de revisión |
+| POST | `/api/admin/users` | Suma un admin por slug |
 
 ## Health
 

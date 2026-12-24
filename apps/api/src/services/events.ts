@@ -1,5 +1,6 @@
 import {
   CreateEventSchema,
+  PLATFORM_PUBLISHER_SLUG,
   sanitizeHtml,
   slugify,
   type CreateEventInput,
@@ -225,7 +226,12 @@ export async function createEvent(userId: string, input: CreateEventInput, publi
     rrule: parsed.rrule ?? null,
   };
   const rows = planSchedule(dates);
-  if (publisher && parsed.editorialStatus === "published" && !rows.some(row => Date.parse(row.ends_at) > Date.now())) {
+  if (
+    publisher &&
+    publisher.slug !== PLATFORM_PUBLISHER_SLUG &&
+    parsed.editorialStatus === "published" &&
+    !rows.some(row => Date.parse(row.ends_at) > Date.now())
+  ) {
     throw new Error("El plan ya terminó. Revisá la fecha antes de publicar.");
   }
   const contact = await resolveEventContact(userId, publisher ? { allowContact: false, ...parsed } : parsed, {

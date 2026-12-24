@@ -64,7 +64,7 @@ export function McpAuthorize() {
           <ShieldCheck className="h-6 w-6" />
         </span>
         <div>
-          <h1 className="text-xl font-semibold text-ink">Conectar con Agenda Comunidad</h1>
+          <h1 className="text-xl font-semibold text-ink">Conectar con Agenda Social</h1>
           {details ? (
             <p className="text-sm text-ink-muted">{details.client.name} solicita acceso</p>
           ) : null}

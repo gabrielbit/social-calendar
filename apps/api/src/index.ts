@@ -1,5 +1,27 @@
 import { buildApp } from "./app.js";
 import { env } from "./config.js";
+import { createServiceClient } from "./lib/supabase.js";
+import { ensurePlatformPublisher, reassignCatalogFromSources } from "./services/catalog-publisher.js";
+
+async function bootstrapCatalog(log: { info: (obj: unknown, msg?: string) => void; warn: (obj: unknown, msg?: string) => void }) {
+  try {
+    const publisher = await ensurePlatformPublisher();
+    const { data } = await createServiceClient()
+      .from("app_settings")
+      .select("value")
+      .eq("key", "catalog_reassigned_at")
+      .maybeSingle();
+    if (data?.value) {
+      log.info({ publisher: publisher.slug }, "Catálogo listo");
+      return;
+    }
+    const result = await reassignCatalogFromSources(publisher.id);
+    log.info({ publisher: publisher.slug, moved: result.moved }, "Catálogo reasignado");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.warn({ error: message }, "No se pudo preparar el catálogo al arrancar");
+  }
+}
 
 async function main() {
   const app = await buildApp();
@@ -8,6 +30,7 @@ async function main() {
 
   await app.listen({ port, host });
   app.log.info(`API listening on ${host}:${port}`);
+  await bootstrapCatalog(app.log);
 }
 
 main().catch((error) => {
