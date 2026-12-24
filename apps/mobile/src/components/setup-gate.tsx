@@ -8,7 +8,7 @@ export function SetupGate({ children }: { children: React.ReactNode }) {
   if (configured || demo) return children;
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>Agenda Comunidad</Text>
+      <Text style={styles.title}>Agenda Social</Text>
       <Text style={styles.copy}>
         Para ver planes reales, completá EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY y EXPO_PUBLIC_API_URL.
       </Text>

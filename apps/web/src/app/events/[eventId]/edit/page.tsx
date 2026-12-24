@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getEventForEdit, getOccurrenceForEdit } from "@/lib/queries";
 
 export const metadata = {
-  title: "Editar evento · Agenda Comunidad",
+  title: "Editar evento · Agenda Social",
 };
 
 type Props = {

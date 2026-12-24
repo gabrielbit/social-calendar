@@ -1,4 +1,4 @@
-# Agenda Comunidad
+# Agenda Social
 
 **Descubrí planes que comparte la gente. Guardá los tuyos y armá agendas con tus grupos.**
 

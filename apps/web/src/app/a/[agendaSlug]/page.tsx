@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     profile = await readProfile(agendaSlug);
   } catch {
-    return { title: "Agenda Comunidad" };
+    return { title: "Agenda Social" };
   }
   if (!profile) return { title: "Agenda no encontrada" };
   const canonical = appUrl(`/a/${agendaSlug}`);
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: canonical,
       type: "profile",
       locale: "es_AR",
-      siteName: "Agenda Comunidad",
+      siteName: "Agenda Social",
     },
     twitter: {
       card: "summary_large_image",
@@ -110,7 +110,7 @@ export default async function AgendaPage({ params, searchParams }: Props) {
                     whatsapp: profile.whatsapp_phone,
                     email: profile.contact_email,
                   }}
-                  message={`Hola ${profile.display_name}! Te escribo desde Agenda Comunidad`}
+                  message={`Hola ${profile.display_name}! Te escribo desde Agenda Social`}
                   emailSubject={`Consulta para ${profile.display_name}`}
                 />
               </div>
