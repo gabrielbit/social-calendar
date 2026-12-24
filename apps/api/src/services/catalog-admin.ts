@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isVenueVerified, type VenueRow } from "../lib/mappers.js";
-import { catalogSchemaError, missingCatalogSchema } from "../lib/schema-compat.js";
+import { catalogSchemaError, missingCatalogSchema, missingVenueSchema } from "../lib/schema-compat.js";
 import { createServiceClient } from "../lib/supabase.js";
 import { assertAdmin } from "./admin-access.js";
 import { listPendingClaims } from "./venue-claims.js";
@@ -92,7 +92,21 @@ export async function listCatalogPlaces(): Promise<AdminPlace[]> {
 
   const { data: watched, error: watchedError } = await db.from("catalog_places").select("venue_id");
   throwIfSchemaMissing(watchedError);
-  const ids = [...new Set([...counts.keys(), ...(watched ?? []).map((row) => row.venue_id as string)])];
+  // También los que dieron de alta otras personas: ahí aparecen los duplicados del catálogo.
+  const { data: publicPlaces, error: publicError } = await db
+    .from("venues")
+    .select("id")
+    .eq("kind", "place")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (publicError && !missingVenueSchema(publicError)) throw new Error(publicError.message);
+  const ids = [
+    ...new Set([
+      ...counts.keys(),
+      ...(watched ?? []).map((row) => row.venue_id as string),
+      ...(publicPlaces ?? []).map((row) => row.id as string),
+    ]),
+  ];
   if (ids.length === 0) return [];
 
   const [{ data: venues, error: venuesError }, { data: places, error: placesError }, { data: sources, error: sourcesError }] =
