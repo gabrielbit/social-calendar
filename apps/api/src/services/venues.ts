@@ -60,7 +60,7 @@ function assertOwnMedia(userId: string, url: string | null | undefined, label: s
   }
 }
 
-async function hasVenuePlacesSchema(): Promise<boolean> {
+export async function hasVenuePlacesSchema(): Promise<boolean> {
   const { error } = await createServiceClient().from("venues").select("kind").limit(1);
   if (!error) return true;
   if (missingVenueSchema(error)) return false;
