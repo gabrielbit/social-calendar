@@ -9,6 +9,7 @@ import { DEFAULT_TIMEZONE } from "@/lib/config";
 import { buildRrule, slugify, textToHtml, type RepeatFreq } from "@/lib/domain";
 import { saveIntent } from "@/lib/intent";
 import { uploadEventImage } from "@/lib/media";
+import { locationPatch } from "@/lib/plan-location";
 import { readJson, writeJson } from "@/lib/storage";
 import { colors } from "@/lib/theme";
 import { useSession } from "@/state/session";
@@ -137,7 +138,7 @@ export function PlanForm({
         timezone,
         rrule: draft.repeat === "none" ? null : buildRrule({ freq: draft.repeat, count: Number.isInteger(count) && count > 0 ? count : null }),
         locationMode: draft.online ? "online" : "physical",
-        locationLabel: draft.online ? null : draft.place.trim(),
+        ...locationPatch(draft, eventId ? initial : undefined),
         onlineUrl: draft.online ? draft.onlineUrl.trim() || null : null,
         siteUrl: draft.online ? null : draft.link.trim() || null,
         coverImageUrl: cover,
