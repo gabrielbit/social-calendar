@@ -18,6 +18,7 @@ import { oauthAccountRoutes, oauthPublicRoutes } from "./routes/oauth.js";
 import profilesRoutes from "./routes/profiles.js";
 import rsvpRoutes from "./routes/rsvp.js";
 import placesRoutes from "./routes/places.js";
+import searchRoutes from "./routes/search.js";
 import venuesRoutes from "./routes/venues.js";
 
 export async function buildApp(opts: FastifyServerOptions = {}) {
@@ -65,6 +66,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
     async (api) => {
       await api.register(profilesRoutes);
       await api.register(eventsRoutes);
+      await api.register(searchRoutes);
       await api.register(communityRoutes);
       await api.register(rsvpRoutes);
       await api.register(ingestRoutes);

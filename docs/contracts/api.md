@@ -47,6 +47,12 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/events/occurrences/:occurrenceId/cancel` | Cancelar una ocurrencia |
 | GET | `/api/agendas/:agendaId/occurrences` | Ocurrencias compuestas (`from`, `to`) |
 
+## Búsqueda
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/api/search` | Busca fechas legibles por texto e, si el modelo local responde, por similitud. `q`, `when` (`upcoming` o `past`), `from`, `to`, `timezone`, `zone`, `tag` y `limit`. Interpreta expresiones como «el mes pasado» en `timezone` (por defecto `America/Argentina/Buenos_Aires`). Los filtros explícitos prevalecen. Con sesión, entre resultados relevantes prioriza «Marcaste Voy», «Lo guardaste» y «Lo reposteaste». Sin sesión no personaliza. Responde `Cache-Control: private, no-store`. Si el modelo no está, sigue la búsqueda textual. |
+
 ## Comunidad
 
 | Método | Ruta | Descripción |
