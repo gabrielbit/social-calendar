@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { EventDetailView } from "@/components/events/EventDetailView";
 import { Container } from "@/components/layout/Container";
+import { canEditEvent } from "@/lib/event-edit-access";
 import { getOccurrenceDetail } from "@/lib/queries";
 import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
@@ -111,9 +112,7 @@ export default async function CanonicalEventPage({ params, searchParams }: Props
       <Container className="py-10 sm:py-14">
       <EventDetailView
         occurrence={occurrence}
-        canEdit={Boolean(
-          user && (user.id === occurrence.event.author_id || user.id === occurrence.event.author?.id),
-        )}
+        canEdit={await canEditEvent(user?.id, occurrence.event)}
         returnTo={safeReturnPath(volver)}
       />
       </Container>

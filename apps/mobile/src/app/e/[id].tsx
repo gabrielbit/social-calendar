@@ -18,6 +18,7 @@ export default function EventScreen() {
   const { audience, demo } = useSession();
   const [detail, setDetail] = useState<OccurrenceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
 
   async function reload() {
     if (!id) return;
@@ -33,6 +34,17 @@ export default function EventScreen() {
     void reload();
   }, [id]);
 
+  useEffect(() => {
+    if (demo || !audience.id) {
+      setAdmin(false);
+      return;
+    }
+    void api
+      .get<{ admin: boolean }>("/admin/status")
+      .then((status) => setAdmin(Boolean(status.admin)))
+      .catch(() => setAdmin(false));
+  }, [audience.id, demo]);
+
   if (!detail && !error) return <Loading />;
   if (!detail) {
     return (
@@ -43,7 +55,9 @@ export default function EventScreen() {
     );
   }
 
-  const own = detail.event.author_id === audience.id;
+  const own =
+    detail.event.author_id === audience.id ||
+    (admin && detail.event.author?.slug === "agenda-social");
   const place =
     detail.event.location_mode === "online"
       ? "Online"

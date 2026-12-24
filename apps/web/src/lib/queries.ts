@@ -1,3 +1,4 @@
+import { canEditEvent } from "@/lib/event-edit-access";
 import { missingVenueSchema } from "@/lib/schema-compat";
 import { createClient } from "@/lib/supabase/server";
 import { getSocialData } from "@/lib/social-queries";
@@ -130,12 +131,12 @@ export async function getEventForEdit(eventId: string, userId: string) {
       id, title, description_html, visibility, starts_at, ends_at, all_day, rrule,
       site_url, tickets_url, is_free, price_label, linked_birthday, cover_image_url, gallery_urls,
       allow_contact, contact_instagram, contact_whatsapp, contact_email, author_id,
+      author:profiles!events_author_id_fkey ( id, slug ),
       venue:venues ( ${venueFields} ),
       event_tags ( tag:tags ( slug ) )
     `,
       )
       .eq("id", eventId)
-      .eq("author_id", userId)
       .is("deleted_at", null)
       .maybeSingle();
   let { data, error } = await read(
@@ -169,7 +170,13 @@ export async function getEventForEdit(eventId: string, userId: string) {
     contact_instagram: string | null;
     contact_whatsapp: string | null;
     contact_email: string | null;
+    author_id: string;
+    author: { id: string; slug: string } | { id: string; slug: string }[] | null;
   };
+
+  const authorRaw = eventRow.author;
+  const author = (Array.isArray(authorRaw) ? authorRaw[0] : authorRaw) ?? null;
+  if (!(await canEditEvent(userId, { author_id: eventRow.author_id, author }))) return null;
 
   const tags = (eventRow.event_tags ?? [])
     .map((row) => row.tag?.slug)
@@ -198,6 +205,7 @@ export async function getEventForEdit(eventId: string, userId: string) {
 
   return {
     id: eventRow.id,
+    authorId: eventRow.author_id,
     title: eventRow.title,
     description: eventRow.description_html ?? "",
     visibility: eventRow.visibility,
@@ -238,13 +246,20 @@ export async function getOccurrenceForEdit(eventId: string, occurrenceId: string
   const supabase = await createClient();
   const { data } = await supabase
     .from("event_occurrences")
-    .select("id, event_id, starts_at, ends_at, all_day, events!inner(author_id, deleted_at)")
+    .select("id, event_id, starts_at, ends_at, all_day, events!inner(author_id, deleted_at, author:profiles!events_author_id_fkey(id, slug))")
     .eq("id", occurrenceId)
     .eq("event_id", eventId)
-    .eq("events.author_id", userId)
     .is("events.deleted_at", null)
     .maybeSingle();
   if (!data) return null;
+  const eventRaw = (Array.isArray(data.events) ? data.events[0] : data.events) as {
+    author_id: string;
+    author: { id: string; slug: string } | { id: string; slug: string }[] | null;
+  } | null;
+  if (!eventRaw) return null;
+  const authorRaw = eventRaw.author;
+  const author = (Array.isArray(authorRaw) ? authorRaw[0] : authorRaw) ?? null;
+  if (!(await canEditEvent(userId, { author_id: eventRaw.author_id, author }))) return null;
   return {
     id: data.id as string,
     startsAt: data.starts_at as string,

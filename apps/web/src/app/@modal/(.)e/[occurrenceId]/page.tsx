@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { EventDetailDialog } from "@/components/events/EventDetailDialog";
 import { EventDetailView } from "@/components/events/EventDetailView";
+import { canEditEvent } from "@/lib/event-edit-access";
 import { getOccurrenceDetail } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,9 +24,7 @@ export default async function EventDetailModalPage({ params, searchParams }: Pro
     <EventDetailDialog>
       <EventDetailView
         occurrence={occurrence}
-        canEdit={Boolean(
-          user && (user.id === occurrence.event.author_id || user.id === occurrence.event.author?.id),
-        )}
+        canEdit={await canEditEvent(user?.id, occurrence.event)}
         returnTo={safeReturnPath(volver)}
       />
     </EventDetailDialog>
