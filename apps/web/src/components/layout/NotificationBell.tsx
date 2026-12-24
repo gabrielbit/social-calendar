@@ -105,7 +105,7 @@ export function NotificationBell({ userId }: { userId: string }) {
         <div
           role="dialog"
           aria-label="Notificaciones"
-          className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-surface p-3 shadow-md"
+          className="fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] z-50 rounded-xl border border-border bg-surface p-3 shadow-md sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[22rem]"
         >
           <p className="mb-2 px-1 text-sm font-medium text-ink">Notificaciones</p>
           <div className="max-h-[min(24rem,60vh)] overflow-y-auto">
