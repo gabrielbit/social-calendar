@@ -89,11 +89,18 @@ pnpm test:unit    # domain + api + worker
 | `SUPABASE_URL` | todas | URL del proyecto Supabase |
 | `SUPABASE_ANON_KEY` | web | Clave pública |
 | `SUPABASE_SERVICE_ROLE_KEY` | api, worker | Clave service role (solo backend) |
+| `DATABASE_URL` | api | URI de Postgres. Railway la usa para correr las migraciones en cada deploy |
 | `TOKEN_ENCRYPTION_KEY` | api, worker | AES-256-GCM, 64 chars hex |
 | `NEXT_PUBLIC_*` | web | URLs y anon key expuestas al cliente |
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |
 | `WORKER_BATCH_SIZE` | worker | Jobs por pase (default 10) |
+
+## Migraciones
+
+Las migraciones viven en `supabase/migrations`. En producción las corre el servicio API de Railway antes de cada deploy. Vercel solo publica la web.
+
+Hace falta `DATABASE_URL` en Railway. En local: `pnpm --filter @agenda/api build && pnpm migrate`.
 
 ## Admin y catálogo
 

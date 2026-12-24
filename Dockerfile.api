@@ -13,6 +13,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/domain ./packages/domain
 COPY apps/api ./apps/api
+COPY supabase/migrations ./supabase/migrations
 
 RUN pnpm install --frozen-lockfile --filter @agenda/api...
 RUN pnpm --filter @agenda/domain build
