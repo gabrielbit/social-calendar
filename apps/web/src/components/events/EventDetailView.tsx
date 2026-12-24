@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type MouseEvent } from "react";
-import { ExternalLink, Pencil, Ticket } from "lucide-react";
-import { buildGoogleMapsUrl, resolveContactDisplay } from "@agenda/domain";
+import { ExternalLink, MapPin, Pencil, Ticket } from "lucide-react";
+import { mapAddress, mapQuery, resolveContactDisplay } from "@agenda/domain";
 import { ContactLinks } from "@/components/contact/ContactLinks";
 import { EventActions } from "@/components/events/EventActions";
 import { RecurrenceScopeDialog, type RecurrenceScope } from "@/components/events/RecurrenceScopeDialog";
@@ -19,6 +19,8 @@ import { rememberedSection, returnToLabel, safeReturnPath } from "@/lib/return-t
 import type { OccurrenceDetail } from "@/lib/types";
 import { track } from "@/lib/analytics";
 import { PersonChip } from "@/components/agenda/PersonChip";
+import { DirectionsLink } from "@/components/venues/DirectionsLink";
+import { VenueLink } from "@/components/venues/VenueLink";
 import { personAgendaHref } from "@/lib/person-agenda";
 
 type EventDetailViewProps = {
@@ -29,19 +31,6 @@ type EventDetailViewProps = {
   canEdit?: boolean;
   returnTo?: string | null;
 };
-
-function dedupeLocationParts(parts: string[]): string[] {
-  const clean = [...new Set(parts.map((part) => part.trim()).filter(Boolean))];
-  return clean.filter(
-    (part, index) =>
-      !clean.some(
-        (other, otherIndex) =>
-          otherIndex !== index &&
-          other.length >= part.length &&
-          other.toLowerCase().includes(part.toLowerCase()),
-      ),
-  );
-}
 
 function isInstagramUrl(url: string | null): url is string {
   if (!url) return false;
@@ -123,14 +112,17 @@ export function EventDetailView({
   );
   const whenLabel = occurrence.all_day ? dateLabel : `${dateLabel} · ${startClock}`;
 
-  const placeLine = [event.venue?.name, event.venue?.zone].filter(Boolean).join(" · ");
-  const mapsQuery = dedupeLocationParts(
-    [event.venue?.name, event.venue?.address, event.venue?.zone, event.venue?.city].filter(
-      Boolean,
-    ) as string[],
-  ).join(", ");
-  const mapsUrl = mapsQuery ? buildGoogleMapsUrl(mapsQuery) : null;
-  const locationForCalendar = mapsQuery || placeLine || undefined;
+  const place = event.location_mode === "online" ? null : (event.venue ?? null);
+  const mapPlace = {
+    name: place?.name,
+    address: place?.address,
+    zone: place?.zone,
+    city: place?.city,
+    googlePlaceId: place?.google_place_id,
+  };
+  const hasAddress = Boolean(place?.address || place?.zone || place?.city);
+  const addressLine = hasAddress ? mapAddress(mapPlace) : null;
+  const locationForCalendar = place ? mapQuery(mapPlace) : undefined;
 
   const priceLabel = event.is_free ? "gratis" : event.price_label;
   const plan=occurrence.social.events[0];
@@ -138,7 +130,6 @@ export function EventDetailView({
   const featured = plan?.reposts.find((post) => follows.includes(post.id)) ?? plan?.reposts[0] ??
     (author ? { id: author.id ?? event.author_id, name: author.display_name, slug: author.slug } : null);
   const agendaDay = eventDayKey(occurrence.starts_at, occurrence.timezone);
-  const metaParts = [placeLine || null, priceLabel].filter(Boolean);
 
   const cover = event.cover_image_url ?? event.venue?.avatar_url ?? null;
   const images = [cover, ...(event.gallery_urls ?? [])].filter(
@@ -194,49 +185,38 @@ export function EventDetailView({
         </button>
       ) : null}
 
-      {metaParts.length > 0 ? (
-        <p className="text-pretty text-sm text-neutral-300">
-          {placeLine && event.venue?.slug ? (
-            <>
-              <Link
-                href={`/l/${event.venue.slug}`}
-                className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
-                onClick={() => track("ficha", "abrir", "lugar", { ocurrencia: occurrence.id })}
+      {place ? (
+        <div className="flex items-start gap-2 text-sm">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-accent-300" aria-hidden />
+          <div className="min-w-0">
+            {place.slug ? (
+              <VenueLink
+                slug={place.slug}
+                origen="ficha"
+                params={{ ocurrencia: occurrence.id }}
+                className="font-medium text-ink underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
               >
-                {placeLine}
-              </Link>
-              {mapsUrl ? (
-                <>
-                  {" "}
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-ink-muted underline decoration-divider underline-offset-4 hover:text-accent-300"
-                    onClick={() => track("ficha", "abrir", "mapa", { ocurrencia: occurrence.id })}
-                  >
-                    (Mapa)
-                  </a>
-                </>
-              ) : null}
-            </>
-          ) : placeLine && mapsUrl ? (
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
-              onClick={() => track("ficha", "abrir", "mapa", { ocurrencia: occurrence.id })}
-            >
-              {placeLine}
-            </a>
-          ) : (
-            placeLine
-          )}
-          {placeLine && priceLabel ? " · " : null}
-          {priceLabel}
-        </p>
+                {place.name}
+              </VenueLink>
+            ) : place.name !== addressLine ? (
+              <span className="font-medium text-ink">{place.name}</span>
+            ) : null}
+            <p className="text-pretty text-neutral-300">
+              <DirectionsLink
+                place={mapPlace}
+                origen="ficha"
+                params={{ ocurrencia: occurrence.id }}
+                className="underline decoration-divider underline-offset-4 hover:text-accent-300 hover:decoration-accent-300"
+              >
+                {addressLine ?? "Cómo llegar"}
+              </DirectionsLink>
+            </p>
+          </div>
+        </div>
+      ) : event.location_mode === "online" ? (
+        <p className="text-sm text-neutral-300">Online</p>
       ) : null}
+      {priceLabel ? <p className="text-sm text-neutral-300">{capitalize(priceLabel)}</p> : null}
 
       {occurrence.cancelled || event.editorial_status==="cancelled" || Date.parse(occurrence.ends_at)<=Date.now() ? (
         <p role="status" className="text-sm text-accent">

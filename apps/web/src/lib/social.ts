@@ -33,6 +33,8 @@ export type SocialDate = ExploreResult & PersonalState & {
   venue_name:string|null;
   venue_id?:string|null;
   venue_slug?:string|null;
+  venue_address?:string|null;
+  venue_google_place_id?:string|null;
   city:string|null;
   following:boolean;
   venueFollowing?:boolean;

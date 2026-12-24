@@ -10,6 +10,7 @@ import type { ExploreResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TrackLink } from "@/components/analytics/TrackLink";
 import { origenDeLista } from "@/lib/analytics";
+import { EventPlace } from "@/components/venues/EventPlace";
 import { PersonChip } from "@/components/agenda/PersonChip";
 
 type EventRowProps = {
@@ -48,7 +49,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
           {ended?<span className="rounded-full border border-border px-2 py-1 text-ink-muted">Ya pasó</span>:null}
         </div>
         <h3 className="mt-1 text-lg font-semibold leading-tight"><TrackLink href={link} origen={origen} accion="abrir" objeto="plan" params={{ocurrencia:event.occurrence_id}}>{event.title}</TrackLink></h3>
-        <p className="mt-1 text-sm text-ink-muted">{plan.venue_slug&&plan.venue_name?<TrackLink href={`/l/${plan.venue_slug}`} origen={origen} accion="abrir" objeto="lugar" className="hover:text-accent-300">{plan.venue_name}</TrackLink>:plan.venue_name}{[plan.zone??plan.city].filter(Boolean).map(place=><span key={place as string}> · {place as string}</span>)}</p>
+        <p className="mt-1 text-sm text-ink-muted"><EventPlace event={plan} origen={origen} params={{ocurrencia:event.occurrence_id}}/></p>
         {repeat&&<p className="mt-1 text-xs text-ink-muted">{repeat}{context!=="calendar"?" · próxima edición":""}</p>}
         {first?.note&&<p className="mt-2 break-words text-sm">«{first.note}»</p>}
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
@@ -85,7 +86,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
     </article>
   }
   const meta = [
-    event.zone,
+    event.venue_name ? null : event.zone,
     ...event.tag_slugs.slice(0, 3).map((slug) => slug.replace(/-/g, " ")),
   ].filter(Boolean);
 
@@ -122,6 +123,11 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
             {event.title}
           </TrackLink>
         </h3>
+        {event.venue_name ? (
+          <p className="mt-0.5 text-sm text-ink-muted">
+            <EventPlace event={event} origen={origen} params={{ocurrencia:event.occurrence_id}} />
+          </p>
+        ) : null}
         <p className="mt-0.5 truncate text-sm text-ink-muted">
           <PersonChip slug={event.author_slug} name={event.author_name} origen={origen} prefix="Publicó" />
         </p>

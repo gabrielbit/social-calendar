@@ -83,7 +83,7 @@ export async function getOccurrenceDetail(
       .select(occurrenceDetailSelect(venueFields))
       .eq("id", occurrenceId)
       .maybeSingle();
-  let { data: occurrence, error } = await read("slug, name, address, zone, city, avatar_url");
+  let { data: occurrence, error } = await read("slug, name, address, zone, city, avatar_url, google_place_id");
   if (error && missingVenueSchema(error)) {
     ({ data: occurrence, error } = await read("name, address, zone, city"));
   }

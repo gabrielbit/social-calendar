@@ -181,6 +181,39 @@ dialog.event-detail-dialog[open] {
   justify-content: center;
 }
 
+dialog.app-modal {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: transparent;
+}
+
+dialog.app-modal[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-modal::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.app-modal-panel {
+  max-height: 100%;
+}
+
+@media (max-width: 639px) {
+  dialog.app-modal-sheet[open] {
+    align-items: flex-end;
+  }
+}
+
 .event-detail-dialog::backdrop {
   background: color-mix(in srgb, theme("colors.neutral.900") 50%, transparent);
 }
@@ -283,6 +316,19 @@ dialog.event-detail-dialog[open] {
   gap: 6px;
   padding: 9px 10px 9px 13px;
   overflow: hidden;
+  pointer-events: none;
+}
+
+/* El enlace al evento cubre la tarjeta; el del lugar queda encima. */
+.cal-tile-open {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.cal-tile-open:focus-visible {
+  outline: 2px solid theme("colors.accent.DEFAULT");
+  outline-offset: -2px;
 }
 
 .cal-tile-title {
