@@ -62,7 +62,7 @@ export function PlanActions({plan,audience,showGoing=false,goingCard=false,orige
   function act(action:"save"|"unsave"|"going"|"not_going"|"repost"|"unrepost", nextNote=note){
     if(!audience.id) return login(action==="save"?"save":action==="going"?"going":action==="repost"?"repost":"return");
     const removing=action==="unsave"&&going;
-    if(removing&&!window.confirm(`También dejarás de marcar que vas.${audience.connected?" Se quitará de tu calendario conectado.":""} ¿Quitar de Mi agenda?`))return;
+    if(removing&&!window.confirm(`También dejarás de marcar que vas.${audience.syncGoing?" Se quitará de tu calendario conectado.":""} ¿Quitar de Mi agenda?`))return;
     const savingNote=action==="repost"&&editing;
     setMessage("");
     start(async()=>{

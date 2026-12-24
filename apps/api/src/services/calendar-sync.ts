@@ -65,13 +65,16 @@ export async function dismissOffer(userId: string) {
   return { dismissed: true };
 }
 
-export async function startCalendar(userId: string, provider: Provider, email: string, occurrenceId?: string) {
+export async function startCalendar(
+  userId: string, provider: Provider, email: string, syncGoing: boolean, occurrenceId?: string,
+) {
   const cfg = requireConfig(provider);
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
   const { error } = await createServiceClient().from("calendar_authorizations").upsert({
     user_id: userId, provider, state_hash: digest(state), verifier, account_email: email.toLowerCase(),
-    occurrence_id: occurrenceId ?? null, expires_at: new Date(Date.now() + 600_000).toISOString(),
+    occurrence_id: occurrenceId ?? null, sync_going: syncGoing,
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
   }, { onConflict: "user_id,provider" });
   if (error) fail("No se pudo iniciar la conexión.", 503);
   const params = new URLSearchParams({
@@ -89,7 +92,7 @@ export async function finishCalendar(userId: string, provider: Provider, state: 
   // DELETE RETURNING impide que dos callbacks consuman el mismo desafío.
   const { data: auth, error } = await db.from("calendar_authorizations").delete()
     .eq("user_id", userId).eq("provider", provider).eq("state_hash", digest(state))
-    .gt("expires_at", new Date().toISOString()).select("verifier,account_email,occurrence_id").maybeSingle();
+    .gt("expires_at", new Date().toISOString()).select("verifier,account_email,occurrence_id,sync_going").maybeSingle();
   if (error || !auth) fail("Autorización inválida o vencida. Volvé a empezar.");
   const destination = auth.occurrence_id ? `/e/${auth.occurrence_id}` : "/settings";
   if (!code) {
@@ -127,11 +130,22 @@ export async function finishCalendar(userId: string, provider: Provider, state: 
         accessToken: tokens.access_token, refreshToken: tokens.refresh_token,
         expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
       }),
+      p_sync_going: auth.sync_going !== false,
     });
     return { destination, result: saveError ? "error" : data ? "connected" : "busy" };
   } catch {
     return { destination, result: "error" };
   }
+}
+
+export async function setGoingSync(userId: string, provider: Provider, enabled: boolean) {
+  requireConfig(provider);
+  const { data, error } = await createServiceClient().from("calendar_connections").update({
+    sync_going: enabled, updated_at: new Date().toISOString(),
+  }).eq("user_id", userId).eq("provider", provider).in("status", ["active", "reconnect"])
+    .select("sync_going").maybeSingle();
+  if (error || !data) fail("No se pudo actualizar el alta automática.", 409);
+  return { syncGoing: data.sync_going };
 }
 
 export async function disconnectCalendar(userId: string, provider: Provider, cleanup: boolean) {

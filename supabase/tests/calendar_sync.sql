@@ -13,6 +13,8 @@ declare
   copy_id uuid;
 begin
   if has_column_privilege('authenticated','public.calendar_connections','encrypted_tokens','SELECT')
+    or has_column_privilege('authenticated','public.calendar_connections','sync_going','UPDATE')
+    or not has_column_privilege('authenticated','public.calendar_connections','sync_going','SELECT')
     or has_table_privilege('authenticated','public.external_event_syncs','UPDATE')
     or has_function_privilege('anon','public.calendar_claim(uuid,uuid)','EXECUTE')
     then raise exception 'permisos de calendario expuestos'; end if;
@@ -85,5 +87,55 @@ begin
   if not public.calendar_connect(viewer,'google','sub','persona@example.com','renovado')
     then raise exception 'reconexión rechazada'; end if;
   perform public.calendar_recover();
+end $$;
+
+-- El alta automática es opcional: se puede conectar y no copiar «Voy».
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  author uuid := gen_random_uuid();
+  agenda uuid := gen_random_uuid();
+  event_id uuid := gen_random_uuid();
+  day_id uuid := gen_random_uuid();
+  conn uuid;
+  lease uuid := gen_random_uuid();
+  task jsonb;
+  copy_id uuid;
+begin
+  insert into auth.users(id) values (viewer), (author);
+  insert into public.profiles(id,slug,display_name) values
+    (viewer,viewer::text,'Persona'), (author,author::text,'Autor');
+  insert into public.agendas(id,owner_id,slug,title) values (agenda,author,'danza','Danza');
+  insert into public.events(id,author_id,agenda_id,slug,title,visibility,editorial_status,starts_at,ends_at)
+    values (event_id,author,agenda,'clase','Clase','public','published',now()+interval '1 day',now()+interval '2 days');
+  insert into public.event_occurrences(id,event_id,starts_at,ends_at)
+    values (day_id,event_id,now()+interval '1 day',now()+interval '2 days');
+  insert into public.event_rsvps(user_id,occurrence_id,status,confirmed_privately)
+    values (viewer,day_id,'going',true);
+  if not public.calendar_connect(viewer,'google','sub','persona@example.com','simulado',false)
+    then raise exception 'conexión sin alta rechazada'; end if;
+  select id into strict conn from public.calendar_connections where user_id = viewer;
+  if (select sync_going from public.calendar_connections where id = conn)
+    then raise exception 'conectó con alta automática'; end if;
+  if (public.calendar_status_for(viewer)->'connections'->0->>'syncGoing')::boolean
+    then raise exception 'el estado ocultó la opción apagada'; end if;
+  update public.calendar_connections set external_calendar_id='separado' where id=conn;
+  perform public.calendar_claim(conn,lease);
+  if public.calendar_next(conn,lease) is not null then raise exception 'copió un Voy con la opción apagada'; end if;
+  update public.outbox_jobs set status='done' where payload->>'connectionId'=conn::text;
+  update public.calendar_connections set sync_going=true, lease_id=null, lease_until=null where id=conn;
+  if not exists (select from public.outbox_jobs where job_type='calendar_sync' and status='pending'
+      and payload->>'connectionId'=conn::text)
+    then raise exception 'activar el alta no encoló la copia'; end if;
+  perform public.calendar_claim(conn,lease);
+  task := public.calendar_next(conn,lease);
+  copy_id := (task->>'sync_id')::uuid;
+  if copy_id is null or task->'content'->>'title' <> 'Clase' then raise exception 'activar no dio de alta'; end if;
+  perform public.calendar_record(conn,lease,copy_id,'remoto','v1',task->>'version',now()+interval '1 day');
+  update public.calendar_connections set sync_going=false, lease_id=null, lease_until=null where id=conn;
+  perform public.calendar_claim(conn,lease);
+  task := public.calendar_next(conn,lease);
+  if task->>'external_event_id' is distinct from 'remoto' or task->>'content' is not null
+    then raise exception 'apagar el alta no retiró la copia'; end if;
 end $$;
 rollback;

@@ -59,9 +59,11 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | PUT | `/api/rsvp` | Marcar Voy / No voy + ticket status |
-| GET | `/api/calendar/google/connect` | URL OAuth Google Calendar |
-| POST | `/api/calendar/google/callback` | Guardar tokens cifrados |
-| DELETE | `/api/calendar/google` | Desconectar |
+| GET | `/api/calendar/status` | Conexiones y si el alta automática de «Voy» está activa |
+| POST | `/api/calendar/:provider/connect` | Inicia OAuth. El cuerpo incluye `syncGoing` |
+| POST | `/api/calendar/:provider/callback` | Guarda tokens cifrados y la elección de alta |
+| POST | `/api/calendar/:provider/going-sync` | Activa o apaga el alta automática de «Voy» |
+| POST | `/api/calendar/:provider/disconnect` | Desconectar |
 
 ## Ingest (cold start)
 

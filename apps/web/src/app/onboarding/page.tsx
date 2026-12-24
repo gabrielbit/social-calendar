@@ -117,17 +117,20 @@ function CompleteAccess() {
           return;
         }
         if (pending.intent === "going") {
-          const [{ data: state }, { data: connections }] = await Promise.all([
+          const [{ data: state }, calendar] = await Promise.all([
             supabase.rpc("my_plan_context", { ids: [pending.target] }),
-            supabase.from("calendar_connections").select("status").eq("user_id", user.id).eq("status", "active"),
+            supabase.from("calendar_connections").select("status,sync_going").eq("user_id", user.id).eq("status", "active"),
           ]);
+          const connections = calendar.error
+            ? (await supabase.from("calendar_connections").select("status").eq("user_id", user.id).eq("status", "active")).data
+            : calendar.data;
           if (!active) return;
           const current = Array.isArray(state) ? state[0] : null;
           setConfirm({
             kind: "going",
             target: pending.target,
             title: data.title,
-            connected: Boolean(connections?.length),
+            connected: Boolean(connections?.some((row) => !("sync_going" in row) || row.sync_going)),
             overlap: Boolean(current?.overlap),
             already: Boolean(current?.going),
           });
@@ -288,7 +291,7 @@ function CompleteAccess() {
               ? "Ese plan ya está en tus confirmados."
               : "«Voy» es privado y también lo guarda en Mi agenda."}
             {confirm.overlap && !confirm.already ? " Coincide con otro plan confirmado." : ""}
-            {confirm.connected && !confirm.already ? " Si tenés un calendario conectado, se puede sincronizar." : ""}
+            {confirm.connected && !confirm.already ? " Se agregará a tu calendario conectado." : ""}
           </p>
           <button className="btn-primary mt-6" disabled={busy} onClick={confirmAction}>
             {busy ? "Confirmando…" : confirm.already ? "Volver al plan" : "Marcar que voy"}
