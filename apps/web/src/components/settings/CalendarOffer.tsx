@@ -147,11 +147,11 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
             )}
             {account?.manualCleanup && (
               <p className="text-xs">
-                No podemos garantizar el retiro de las copias. Revisá «Agenda Comunidad · Voy» en {names[provider]} y borrá las copias futuras manualmente.
+                No podemos garantizar el retiro de las copias. Revisá «Agenda Social · Voy» en {names[provider]} y borrá las copias futuras manualmente.
               </p>
             )}
             {account?.status === "disconnected" && provider === "microsoft" && (
-              <p className="text-xs">También podés quitar el permiso de Agenda Comunidad en Aplicaciones y servicios de tu cuenta Microsoft.</p>
+              <p className="text-xs">También podés quitar el permiso de Agenda Social en Aplicaciones y servicios de tu cuenta Microsoft.</p>
             )}
             {active && !occurrenceId && (
               <label className="flex items-start gap-2">
@@ -217,7 +217,7 @@ function CalendarPanel({ occurrenceId }: { occurrenceId?: string }) {
                         {syncGoing === true && (
                           <p>
                             Se enviarán {status.count} fechas futuras marcadas «Voy» y las próximas que confirmes
-                            al calendario separado «Agenda Comunidad · Voy». Incluye título, horario, zona, lugar y enlace.
+                            al calendario separado «Agenda Social · Voy». Incluye título, horario, zona, lugar y enlace.
                             Quien tenga acceso a ese calendario podrá verlas.
                           </p>
                         )}

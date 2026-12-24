@@ -1,4 +1,4 @@
-# Agenda Comunidad — app móvil
+# Agenda Social — app móvil
 
 Cliente React Native (Expo) para iOS y Android. Usa el mismo Supabase y la misma API Fastify que la web.
 

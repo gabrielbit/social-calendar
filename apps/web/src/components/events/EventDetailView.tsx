@@ -329,7 +329,7 @@ export function EventDetailView({
           </p>
           <ContactLinks
             contact={contact.channels}
-            message={`Hola! Vi “${event.title}” en Agenda Comunidad`}
+            message={`Hola! Vi “${event.title}” en Agenda Social`}
             emailSubject={event.title}
           />
         </section>
