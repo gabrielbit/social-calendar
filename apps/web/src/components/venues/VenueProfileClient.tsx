@@ -29,7 +29,7 @@ type VenueProfileClientProps = {
   events: VenueProfileEvent[];
 };
 
-function toTile(event: VenueProfileEvent, venueName: string): HomeCalendarEvent {
+function toTile(event: VenueProfileEvent): HomeCalendarEvent {
   return {
     occurrence_id: event.occurrence_id,
     title: event.title,
@@ -42,8 +42,8 @@ function toTile(event: VenueProfileEvent, venueName: string): HomeCalendarEvent 
     author_name: event.author_name,
     zone: null,
     tag_slugs: [],
-    venue_name: venueName,
-    place: venueName,
+    venue_name: null,
+    place: null,
     price_label: null,
     is_free: false,
     site_url: null,
@@ -65,11 +65,11 @@ export function VenueProfileClient({ slug, venueName, events }: VenueProfileClie
     for (const event of events) {
       const key = eventDayKey(event.starts_at, event.timezone);
       const list = map.get(key) ?? [];
-      list.push(toTile(event, venueName));
+      list.push(toTile(event));
       map.set(key, list);
     }
     return map;
-  }, [events, venueName]);
+  }, [events]);
 
   const calendarDays = useMemo(() => {
     const first = startOfMonthZoned(monthCursor);

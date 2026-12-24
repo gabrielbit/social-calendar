@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics";
 
 type VenueFollowButtonProps = {
   slug: string;
+  venueName: string;
   initialFollowing: boolean;
   initialCount: number;
   loggedIn: boolean;
@@ -15,6 +16,7 @@ type VenueFollowButtonProps = {
 
 export function VenueFollowButton({
   slug,
+  venueName,
   initialFollowing,
   initialCount,
   loggedIn,
@@ -27,7 +29,7 @@ export function VenueFollowButton({
   async function toggle() {
     if (!loggedIn) {
       track("lugar", "pedir", "acceso", { valor: "seguir" });
-      router.push(socialLoginUrl("venue", slug, slug));
+      router.push(socialLoginUrl("venue", slug, venueName));
       return;
     }
     setBusy(true);

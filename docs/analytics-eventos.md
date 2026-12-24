@@ -111,7 +111,7 @@ Desde `muro`, `calendario`, `perfil` o `ficha`:
 | `{origen}-sumar-grupo` | Aplicar aportes a grupos |
 | `{origen}-pedir-acceso` | La acción pidió entrar |
 
-En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abrir-mapa`, `ficha-abrir-entradas`, `ficha-abrir-online`, `ficha-compartir-whatsapp`, `ficha-agregar-google`, `ficha-descargar-ics`, `ficha-ver-calendario`.
+En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abrir-entradas`, `ficha-abrir-online`, `ficha-compartir-whatsapp`, `ficha-agregar-google`, `ficha-descargar-ics`, `ficha-ver-calendario`.
 
 ## Perfiles, búsqueda y grupos
 
@@ -121,6 +121,11 @@ En la ficha también: `ficha-editar-evento`, `ficha-suspender-fecha`, `ficha-abr
 | `{origen}-dejar-perfil` | Dejar de seguir o cancelar solicitud |
 | `perfil-compartir-perfil` | Compartir perfil |
 | `{origen}-abrir-lugar` | Abrir el perfil de un lugar |
+| `{origen}-abrir-mapa` | Cómo llegar. `valor`: `google`, `waze`, `apple` u `otra` |
+| `{origen}-copiar-direccion` | Copiar la dirección desde el menú de mapas |
+| `lugar-guardar-perfil` | Guardar cambios del perfil del lugar |
+| `lugar-enviar-reclamo` | Pedir administrar o verificar un lugar |
+| `lugar-cancelar-reclamo` | Cancelar ese pedido |
 | `lugar-seguir-lugar` | Seguir un lugar |
 | `lugar-dejar-lugar` | Dejar de seguir un lugar |
 | `lugar-abrir-plan` | Abrir un plan desde el lugar |

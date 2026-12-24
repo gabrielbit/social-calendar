@@ -330,7 +330,7 @@ export function VenuePickerField({
         {photoError ? <p className="text-xs text-red-400">{photoError}</p> : null}
 
         <p className="text-xs text-ink-faint">
-          Al guardar el plan se da de alta este lugar con su perfil y queda asignado.
+          Al guardar el plan se crea el perfil del lugar. Después podés sumarle portada, redes y contacto.
         </p>
       </div>
     );
