@@ -1,10 +1,12 @@
+import { calendarEncryptionKey, calendarSyncEnabled } from "@agenda/domain";
 import { z } from "zod";
 
 const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  CALENDAR_SYNC_ENABLED: z.string().optional().transform((value) => value === "true"),
+  CALENDAR_SYNC_ENABLED: z.boolean(),
   TOKEN_ENCRYPTION_KEY: z.string().default(""),
+  GOOGLE_TOKEN_ENCRYPTION_KEY: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   MICROSOFT_CLIENT_ID: z.string().optional(),
@@ -26,7 +28,12 @@ let cached: Env | null = null;
 
 export function loadConfig(): Env {
   if (cached) return cached;
-  const parsed = envSchema.safeParse(process.env);
+  const calendarKey = calendarEncryptionKey(process.env);
+  const parsed = envSchema.safeParse({
+    ...process.env,
+    CALENDAR_SYNC_ENABLED: calendarSyncEnabled(process.env),
+    TOKEN_ENCRYPTION_KEY: calendarKey ?? process.env.TOKEN_ENCRYPTION_KEY ?? "",
+  });
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Config inválida: ${details}`);

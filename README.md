@@ -90,7 +90,9 @@ pnpm test:unit    # domain + api + worker
 | `SUPABASE_ANON_KEY` | web | Clave pública |
 | `SUPABASE_SERVICE_ROLE_KEY` | api, worker | Clave service role (solo backend) |
 | `DATABASE_URL` | api | URI de Postgres. Railway la usa para correr las migraciones en cada deploy |
-| `TOKEN_ENCRYPTION_KEY` | api, worker | AES-256-GCM, 64 chars hex |
+| `TOKEN_ENCRYPTION_KEY` | api, worker | AES-256-GCM, 64 chars hex. También vale `GOOGLE_TOKEN_ENCRYPTION_KEY` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | api, worker | OAuth de Google Calendar |
+| `CALENDAR_SYNC_ENABLED` | api, worker | `false` apaga la conexión. Si falta, se activa cuando hay credenciales y clave |
 | `NEXT_PUBLIC_*` | web | URLs y anon key expuestas al cliente |
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |

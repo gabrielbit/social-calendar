@@ -1,7 +1,7 @@
 import { createHash, createDecipheriv } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "../config.js";
-import { finishCalendar, setGoingSync, startCalendar, calendarStatus } from "../services/calendar-sync.js";
+import { finishCalendar, setGoingSync, startCalendar, calendarStatus, calendarAvailability } from "../services/calendar-sync.js";
 
 const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("../lib/supabase.js", () => ({ createServiceClient: () => db }));
@@ -128,8 +128,13 @@ it("cambia el alta automática solo en una conexión propia activa", async () =>
   await expect(setGoingSync("other", "google", true)).rejects.toThrow();
 });
 
+it("ofrece Google cuando la sincronización y las credenciales están", () => {
+  expect(calendarAvailability()).toEqual({ google: true, microsoft: true });
+});
+
 it("no requiere tablas, claves ni OAuth en el piloto", async () => {
   env.CALENDAR_SYNC_ENABLED = false;
+  expect(calendarAvailability()).toEqual({ google: false, microsoft: false });
   expect(await calendarStatus("user")).toEqual({ available: [] });
   await expect(startCalendar("user", "google", email, true)).rejects.toThrow();
   await expect(setGoingSync("user", "google", false)).rejects.toThrow();

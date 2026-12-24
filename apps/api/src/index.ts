@@ -4,6 +4,7 @@ import { createServiceClient } from "./lib/supabase.js";
 import { resolveDatabaseUrl, runMigrations } from "./migrate/run.js";
 import { ensureFirstAdmin } from "./services/catalog-admin.js";
 import { ensurePlatformPublisher, reassignCatalogFromSources } from "./services/catalog-publisher.js";
+import { calendarAvailability } from "./services/calendar-sync.js";
 
 async function bootstrapCatalog(log: { info: (obj: unknown, msg?: string) => void; warn: (obj: unknown, msg?: string) => void }) {
   try {
@@ -46,6 +47,10 @@ async function main() {
   await migrateOnBoot(app.log);
   await app.listen({ port, host });
   app.log.info(`API listening on ${host}:${port}`);
+  const calendar = calendarAvailability();
+  app.log.info({ calendar }, calendar.google || calendar.microsoft
+    ? "Calendario disponible"
+    : "Calendario no disponible: faltan credenciales OAuth o una clave hex de 64 caracteres");
   await bootstrapCatalog(app.log);
 }
 

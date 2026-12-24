@@ -48,6 +48,13 @@ export function encryptCalendarTokens(key: string, tokens: {
   return [iv, cipher.getAuthTag(), data].map((part) => part.toString("base64")).join(".");
 }
 
+export function calendarAvailability() {
+  return {
+    google: Boolean(config("google")),
+    microsoft: Boolean(config("microsoft")),
+  };
+}
+
 export async function calendarStatus(userId: string, occurrenceId?: string) {
   const available = providers.filter((provider) => config(provider));
   if (!available.length) return { available };
