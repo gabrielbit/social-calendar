@@ -4,6 +4,7 @@ import type { ExploreResult } from "./types";
 
 export type PlanGroup = {id:string; name:string; owner_id:string};
 export type FollowedPerson = {id:string; slug:string; name:string};
+export type FollowedPlace = {id:string; slug:string; name:string};
 export type Audience = {
   id:string | null;
   name:string;
@@ -11,6 +12,7 @@ export type Audience = {
   groups:PlanGroup[];
   follows:string[];
   people:FollowedPerson[];
+  places:FollowedPlace[];
   venueFollows:string[];
   connected:boolean;
   syncGoing:boolean;
@@ -124,8 +126,15 @@ export function filterPlans(events:SocialDate[], opts:{
   }).sort((a,b)=> (opts.layers || wallChronological(opts.range, opts.day) ? byStart(a,b) : byActivity(a,b)));
 }
 
-export function wallChronological(range:PlanRange, day?:string) {
-  return Boolean(day) || range!=="todo";
+export function wallChronological(range:PlanRange, day?:string, source=false) {
+  return source || Boolean(day) || range!=="todo";
+}
+
+export function planMatchesSource(event:SocialDate, source:{personId?:string; venueId?:string; groupId?:string}) {
+  if(source.personId && event.author_id!==source.personId && !event.reposts.some(post=>post.id===source.personId)) return false;
+  if(source.venueId && event.venue_id!==source.venueId) return false;
+  if(source.groupId && !event.contributions.some(item=>item.group_id===source.groupId)) return false;
+  return true;
 }
 
 function byStart(a:SocialDate,b:SocialDate) {

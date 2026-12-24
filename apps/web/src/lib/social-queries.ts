@@ -12,7 +12,7 @@ function requireData<T>(result:{data:T|null;error:{message:string}|null}):T {
 const currentAudience=cache(async ():Promise<Audience>=>{
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
-  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],people:[],venueFollows:[],connected:false,syncGoing:false};
+  if(!user) return {id:null,name:"",private:false,groups:[],follows:[],people:[],places:[],venueFollows:[],connected:false,syncGoing:false};
   const [profile,groups,follows,venueFollows,connections]=await Promise.all([
     db.from("profiles_public").select("display_name,is_private").eq("id",user.id).maybeSingle(),
     db.from("plan_groups").select("id,name,owner_id").order("name"),
@@ -37,8 +37,16 @@ const currentAudience=cache(async ():Promise<Audience>=>{
         .sort((a,b)=>a.name.localeCompare(b.name,"es"));
     }
   }
+  let places:{id:string;slug:string;name:string}[]=[];
+  if(followedVenues.length){
+    const venues=await db.from("venues").select("id,slug,name").in("id",followedVenues);
+    if(!venues.error){
+      places=(venues.data??[]).flatMap(row=>row.slug?[{id:row.id,slug:row.slug,name:row.name}]:[])
+        .sort((a,b)=>a.name.localeCompare(b.name,"es"));
+    }
+  }
   return {id:user.id,name:profile.data?.display_name??"",private:profile.data?.is_private??true,
-    groups:requireData(groups),follows:followIds,people,
+    groups:requireData(groups),follows:followIds,people,places,
     venueFollows:followedVenues,
     connected:Boolean(calendarRows?.length),
     syncGoing:Boolean(calendarRows?.some(row=>!("sync_going" in row) || row.sync_going))};

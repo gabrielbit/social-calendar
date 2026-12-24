@@ -2,7 +2,7 @@ import { ranges, type PlanRange } from "./social";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
-const WALL_KEYS = ["rango", "fecha", "zone"] as const;
+const WALL_KEYS = ["rango", "fecha", "zone", "persona", "lugar"] as const;
 const CALENDAR_KEYS = ["rango", "fecha", "zone", "vista", "persona"] as const;
 
 export function parseRange(value: string | null | undefined): PlanRange {
@@ -31,7 +31,7 @@ export function parseVista(value: string | null | undefined): "lista" | "semana"
 }
 
 export function hasSharedFilter(params: URLSearchParams): boolean {
-  return Boolean(params.get("rango") || parseDay(params.get("fecha")) || params.has("zone") || params.get("muro") === "1");
+  return Boolean(params.get("rango") || parseDay(params.get("fecha")) || params.has("zone") || params.get("persona") || params.get("lugar") || params.get("muro") === "1");
 }
 
 export function shareableSearch(params: URLSearchParams, calendar = false): string {
@@ -59,7 +59,7 @@ export function shareableSearch(params: URLSearchParams, calendar = false): stri
       if (vista) out.set(key, vista);
       continue;
     }
-    if (key === "persona" && SLUG.test(value) && value.length <= 80) out.set(key, value);
+    if ((key === "persona" || key === "lugar") && SLUG.test(value) && value.length <= 80) out.set(key, value);
   }
   return out.toString();
 }

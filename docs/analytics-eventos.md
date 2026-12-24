@@ -68,6 +68,9 @@ La primera carga la registra GTM. Las navegaciones siguientes también envían `
 | --- | --- |
 | `muro-filtro-rango` | Hoy, esta semana, este finde o próximos |
 | `muro-filtro-zona` | Aplicar o limpiar zona |
+| `muro-filtro-persona` | Ver solo una persona que seguís |
+| `muro-filtro-lugar` | Ver solo un lugar que seguís |
+| `muro-filtro-grupo` | Ver solo una agenda compartida |
 | `muro-ver-calendario` | Ver en calendario |
 | `muro-buscar-personas` | Abrir búsqueda |
 | `muro-abrir-plan` | Abrir un plan |
