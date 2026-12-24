@@ -98,3 +98,42 @@ async function geocodePlaces(input: string): Promise<PlaceSuggestion[]> {
     }))
     .slice(0, 6);
 }
+
+type AddressComponent = { longText?: string; types?: string[] };
+
+/** Barrio y ciudad de una ficha de Google. En CABA el barrio viene como sublocality o neighborhood. */
+export function areaFromComponents(components: AddressComponent[]): { city: string | null; zone: string | null } {
+  const find = (...types: string[]) => {
+    for (const type of types) {
+      const match = components.find((component) => component.types?.includes(type) && component.longText);
+      if (match?.longText) return match.longText;
+    }
+    return null;
+  };
+  const city = find("locality", "administrative_area_level_2", "administrative_area_level_1");
+  const zone = find("sublocality_level_1", "sublocality", "neighborhood");
+  return { city, zone: zone === city ? null : zone };
+}
+
+export async function placeDetails(
+  placeId: string,
+): Promise<{ city: string | null; zone: string | null } | null> {
+  if (!env.GOOGLE_MAPS_API_KEY) return null;
+  try {
+    const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`);
+    url.searchParams.set("languageCode", "es");
+    const res = await fetch(url, {
+      headers: {
+        "X-Goog-Api-Key": env.GOOGLE_MAPS_API_KEY,
+        "X-Goog-FieldMask": "addressComponents",
+        Referer: mapsReferer(),
+      },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { addressComponents?: AddressComponent[] };
+    return areaFromComponents(json.addressComponents ?? []);
+  } catch {
+    return null;
+  }
+}

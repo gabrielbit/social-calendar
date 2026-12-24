@@ -2,14 +2,15 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { env } from "../config.js";
 import { handleRouteError } from "../lib/route-errors.js";
+import { assertAdmin, isAdmin } from "../services/admin-access.js";
 import {
   addAdminBySlug,
   addCatalogSource,
   adminOverview,
-  assertAdmin,
   createCatalogPlace,
-  isAdmin,
   listAdmins,
+  mergePlaces,
+  promotePlaces,
   reassignCatalog,
   removeAdmin,
   removeCatalogSource,
@@ -21,6 +22,7 @@ import {
   setCatalogMinConfidence,
   setCatalogSourceSlugs,
 } from "../services/catalog-publisher.js";
+import { resolveVenueClaim } from "../services/venue-claims.js";
 import { lastCatalogRunAt, resolveCatalogReview, runCatalogSync } from "../services/catalog-sync.js";
 
 function catalogTokenOk(header: string | undefined): boolean {
@@ -73,6 +75,46 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       await assertAdmin(request.user.id);
       const place = await createCatalogPlace(request.body);
       return reply.code(201).send({ place });
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/admin/places/promote", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { venueIds } = z
+        .object({ venueIds: z.array(z.string().uuid()).min(1).max(200) })
+        .parse(request.body);
+      return await promotePlaces(venueIds);
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/admin/places/:venueId/merge", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { venueId } = z.object({ venueId: z.string().uuid() }).parse(request.params);
+      const { intoVenueId } = z.object({ intoVenueId: z.string().uuid() }).parse(request.body);
+      return await mergePlaces(venueId, intoVenueId);
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/admin/claims/:claimId", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { claimId } = z.object({ claimId: z.string().uuid() }).parse(request.params);
+      const { action, note } = z
+        .object({
+          action: z.enum(["approve", "reject"]),
+          note: z.string().trim().max(500).nullable().optional(),
+        })
+        .parse(request.body);
+      await resolveVenueClaim(claimId, request.user.id, action === "approve", note);
+      return { ok: true };
     } catch (error) {
       return handleRouteError(reply, error);
     }

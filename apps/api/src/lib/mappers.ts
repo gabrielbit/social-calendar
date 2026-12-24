@@ -98,6 +98,11 @@ export type VenueRow = {
   bio: string | null;
   website_url: string | null;
   google_place_id: string | null;
+  venue_type?: string | null;
+  instagram_handle?: string | null;
+  whatsapp_phone?: string | null;
+  contact_email?: string | null;
+  verified_at?: string | null;
   created_by: string | null;
   owner_id: string | null;
   created_at?: string | null;
@@ -118,6 +123,11 @@ export type VenueDto = {
   bio: string | null;
   websiteUrl: string | null;
   googlePlaceId: string | null;
+  venueType: string | null;
+  instagram: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  verified: boolean;
   isOwner: boolean;
   followersCount?: number;
   isFollowing?: boolean;
@@ -125,12 +135,23 @@ export type VenueDto = {
   updatedAt?: string | null;
 };
 
+/** Si el dueño verificado borra su cuenta, la edición no vuelve a quien había cargado el lugar. */
+export function venueOwnerId(
+  row: Pick<VenueRow, "owner_id" | "created_by" | "verified_at">,
+): string | null {
+  return row.owner_id ?? (row.verified_at ? null : row.created_by);
+}
+
 export function isVenueOwner(
-  row: Pick<VenueRow, "owner_id" | "created_by">,
+  row: Pick<VenueRow, "owner_id" | "created_by" | "verified_at">,
   userId: string | null | undefined,
 ): boolean {
   if (!userId) return false;
-  return (row.owner_id ?? row.created_by) === userId;
+  return venueOwnerId(row) === userId;
+}
+
+export function isVenueVerified(row: Pick<VenueRow, "owner_id" | "verified_at">): boolean {
+  return Boolean(row.verified_at && row.owner_id);
 }
 
 export function toVenueDto(
@@ -151,6 +172,11 @@ export function toVenueDto(
     bio: row.bio,
     websiteUrl: row.website_url,
     googlePlaceId: row.google_place_id,
+    venueType: row.venue_type ?? null,
+    instagram: row.instagram_handle ?? null,
+    whatsapp: row.whatsapp_phone ?? null,
+    email: row.contact_email ?? null,
+    verified: isVenueVerified(row),
     isOwner: isVenueOwner(row, opts?.viewerId),
     ...(opts?.followersCount !== undefined ? { followersCount: opts.followersCount } : {}),
     ...(opts?.isFollowing !== undefined ? { isFollowing: opts.isFollowing } : {}),

@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { isVenueVerified, type VenueRow } from "../lib/mappers.js";
 import { catalogSchemaError, missingCatalogSchema } from "../lib/schema-compat.js";
 import { createServiceClient } from "../lib/supabase.js";
-import { hasVenuePlacesSchema, venueSlugBase } from "./venues.js";
+import { assertAdmin } from "./admin-access.js";
+import { listPendingClaims } from "./venue-claims.js";
+import { hasVenuePlacesSchema, uniqueVenueSlug, venueSlugBase } from "./venues.js";
 import {
   catalogSourceSlugs,
   ensurePlatformPublisher,
@@ -20,6 +23,7 @@ export type AdminPlace = {
   zone: string | null;
   websiteUrl: string | null;
   eventCount: number;
+  verified: boolean;
   watch: boolean;
   lastSyncedAt: string | null;
   lastStatus: string | null;
@@ -35,16 +39,6 @@ function throwIfSchemaMissing(error: { code?: string; message: string } | null):
   if (!error) return;
   if (missingCatalogSchema(error)) throw catalogSchemaError(error);
   throw new Error(error.message);
-}
-
-export async function isAdmin(userId: string): Promise<boolean> {
-  const { data, error } = await createServiceClient()
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  throwIfSchemaMissing(error);
-  return Boolean(data);
 }
 
 export async function ensureFirstAdmin(): Promise<void> {
@@ -67,10 +61,6 @@ export async function ensureFirstAdmin(): Promise<void> {
 
   const { error: insertError } = await db.from("admin_users").upsert({ user_id: profile.id });
   throwIfSchemaMissing(insertError);
-}
-
-export async function assertAdmin(userId: string): Promise<void> {
-  if (!(await isAdmin(userId))) throw httpError(403, "No tenés acceso al admin");
 }
 
 async function catalogAuthorIds(publisherId: string): Promise<string[]> {
@@ -141,6 +131,7 @@ export async function listCatalogPlaces(): Promise<AdminPlace[]> {
         zone: (venue.zone as string | null) ?? null,
         websiteUrl: ((venue as { website_url?: string | null }).website_url as string | null) ?? null,
         eventCount: counts.get(venue.id as string) ?? 0,
+        verified: isVenueVerified(venue as VenueRow),
         watch: Boolean(place?.watch),
         lastSyncedAt: (place?.last_synced_at as string | null) ?? null,
         lastStatus: (place?.last_status as string | null) ?? null,
@@ -159,18 +150,7 @@ export async function setPlaceWatch(venueId: string, watch: boolean): Promise<vo
   if (!venue) throw httpError(404, "Lugar no encontrado");
 
   if (watch && placesReady && (venue as { kind?: string | null }).kind !== "place") {
-    const publisher = await ensurePlatformPublisher();
-    const slug = await nextSlug(venueSlugBase(String(venue.name)));
-    const { error: promoteError } = await db
-      .from("venues")
-      .update({
-        kind: "place",
-        slug,
-        owner_id: publisher.id,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", venueId);
-    throwIfSchemaMissing(promoteError);
+    await publishAddress(venueId, String(venue.name));
   }
 
   const { error: upsertError } = await db.from("catalog_places").upsert({
@@ -181,14 +161,45 @@ export async function setPlaceWatch(venueId: string, watch: boolean): Promise<vo
   throwIfSchemaMissing(upsertError);
 }
 
-async function nextSlug(base: string): Promise<string> {
-  const db = createServiceClient();
-  for (let n = 1; n <= 20; n += 1) {
-    const candidate = n === 1 ? base : `${base}-${n}`;
-    const { data } = await db.from("venues").select("id").eq("slug", candidate).maybeSingle();
-    if (!data) return candidate;
+async function publishAddress(venueId: string, name: string): Promise<void> {
+  const publisher = await ensurePlatformPublisher();
+  const { error } = await createServiceClient()
+    .from("venues")
+    .update({
+      kind: "place",
+      slug: await uniqueVenueSlug(venueSlugBase(name)),
+      owner_id: publisher.id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", venueId)
+    .eq("kind", "address");
+  throwIfSchemaMissing(error);
+}
+
+/** Convierte direcciones del catálogo en lugares con perfil. Las de otras personas quedan afuera. */
+export async function promotePlaces(venueIds: string[]): Promise<{ promoted: number }> {
+  if (!(await hasVenuePlacesSchema())) {
+    throw httpError(503, "Falta aplicar en la base la migración de lugares.");
   }
-  return `${base}-${Date.now().toString(36)}`;
+  const wanted = new Set(venueIds);
+  const pending = (await listCatalogPlaces()).filter(
+    (place) => wanted.has(place.venueId) && place.kind !== "place",
+  );
+  for (const place of pending) await publishAddress(place.venueId, place.name);
+  return { promoted: pending.length };
+}
+
+export async function mergePlaces(fromId: string, intoId: string): Promise<{ movedEvents: number }> {
+  const catalogIds = new Set((await listCatalogPlaces()).map((place) => place.venueId));
+  if (!catalogIds.has(fromId) || !catalogIds.has(intoId)) throw httpError(404, "Lugar no encontrado");
+  const { data, error } = await createServiceClient().rpc("merge_venues", {
+    p_from: fromId,
+    p_into: intoId,
+  });
+  if (error?.code === "P0002") throw httpError(404, error.message);
+  if (error?.code === "22023") throw httpError(400, error.message);
+  throwIfSchemaMissing(error);
+  return { movedEvents: Number(data ?? 0) };
 }
 
 const SourceSchema = z.object({
@@ -236,7 +247,7 @@ export async function createCatalogPlace(input: unknown): Promise<AdminPlace> {
     ? {
         name: parsed.name,
         kind: "place",
-        slug: await nextSlug(venueSlugBase(parsed.name)),
+        slug: await uniqueVenueSlug(venueSlugBase(parsed.name)),
         address: parsed.address ?? null,
         city: parsed.city ?? null,
         zone: parsed.zone ?? null,
@@ -392,13 +403,14 @@ export async function listRecentRuns() {
 
 export async function adminOverview() {
   const publisher = await ensurePlatformPublisher();
-  const [places, criteria, admins, reviews, runs, sourceSlugs] = await Promise.all([
+  const [places, criteria, admins, reviews, runs, sourceSlugs, claims] = await Promise.all([
     listCatalogPlaces(),
     listReviewCriteria(),
     listAdmins(),
     listPendingReviews(),
     listRecentRuns(),
     catalogSourceSlugs(),
+    listPendingClaims(),
   ]);
   return {
     publisher: { id: publisher.id, name: publisher.name, slug: publisher.slug },
@@ -408,6 +420,7 @@ export async function adminOverview() {
     admins,
     reviews,
     runs,
+    claims,
   };
 }
 
