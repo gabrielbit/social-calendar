@@ -14,7 +14,7 @@ import { VenueProfileClient } from "@/components/venues/VenueProfileClient";
 import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { venueAddress, venueSharePreview } from "@/lib/share-preview";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import {
   isVenueOwner,
   isVenueVerified,
@@ -49,10 +49,7 @@ export default async function VenueProfilePage({ params }: Props) {
   const venue = await readVenueBySlug(slug);
   if (!venue) notFound();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   const now = new Date();
   const from = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -76,8 +73,8 @@ export default async function VenueProfilePage({ params }: Props) {
     city: venue.city,
     googlePlaceId: venue.google_place_id,
   };
-  const cover = profileMediaUrl(venue.cover_url);
-  const avatar = profileMediaUrl(venue.avatar_url);
+  const cover = profileMediaUrl(venue.cover_url, 1280);
+  const avatar = profileMediaUrl(venue.avatar_url, 480);
 
   const shareEvents = events
     .filter((e) => Date.parse(e.ends_at) > Date.now())

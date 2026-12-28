@@ -2,15 +2,12 @@ import { redirect } from "next/navigation";
 import { AdminLoader } from "@/components/admin/AdminLoader";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata = { title: "Admin" };
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) redirect("/auth/login?next=/admin");
 
   return (

@@ -18,6 +18,7 @@ import {
   type SearchWhen,
 } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import type { ExploreResult } from "@/lib/types";
 import type { Metadata } from "next";
 
@@ -68,7 +69,7 @@ export default async function ExplorarPage({ searchParams }: Props) {
   const timezone = resolveSearchTimeZone(typeof params.timezone === "string" ? params.timezone : undefined);
   const useRankedSearch = Boolean(q) || (whenParam === "past" && !params.from && !params.to);
 
-  const [tags, ranked, plans, people, auth, places] = await Promise.all([
+  const [tags, ranked, plans, people, user, places] = await Promise.all([
     getFeaturedTags(50),
     useRankedSearch
       ? searchEventHits({
@@ -95,11 +96,10 @@ export default async function ExplorarPage({ searchParams }: Props) {
           when: whenParam,
         })),
     q ? db.rpc("search_people", { p_query: q }) : { data: [], error: null },
-    q ? db.auth.getUser() : { data: { user: null } },
+    q ? currentUser() : null,
     q || zone ? db.rpc("search_places", { p_query: q, p_zone: zone }) : { data: [] },
   ]);
   const profiles = (people.data ?? []) as Person[];
-  const user = auth.data.user;
   const { following, pending } = await relationships(user?.id, profiles.map((person) => person.id));
   const venues = (places.data ?? []) as VenueCardData[];
   const results = useRankedSearch

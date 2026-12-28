@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ReturnLink } from "@/components/layout/ReturnLink";
 import { safeReturnPath } from "@/lib/return-to";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata = {
   title: "Publicar un plan · Agenda Social",
@@ -16,9 +17,7 @@ type Props = {
 
 export default async function NewEventPage({ searchParams }: Props) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   const { date, from } = await searchParams;
   const returnTo = safeReturnPath(from);
   const { data: profile, error } = user

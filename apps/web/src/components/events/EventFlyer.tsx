@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeft, ChevronLeft, ChevronRight, Expand, Images, X } from "lucide-react";
 import { flyerGoesBeside, useFlyerRatio } from "@/lib/flyer-ratio";
+import { mediaAtWidth } from "@/lib/profile-media";
 import { cn } from "@/lib/utils";
 
 /** Textura estable derivada del título, para eventos sin flyer. */
@@ -31,7 +32,8 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
   const [index, setIndex] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const current = images[Math.min(index, Math.max(images.length - 1, 0))];
-  const ratio = useFlyerRatio(current);
+  const shown = current && mediaAtWidth(current, 1280);
+  const ratio = useFlyerRatio(shown);
 
   const hasImages = images.length > 0;
   const multiple = images.length > 1;
@@ -83,10 +85,10 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
       )}
       style={hasImages ? undefined : { backgroundImage: textureFor(title) }}
     >
-      {current ? (
+      {shown ? (
         <Image
           unoptimized
-          src={current}
+          src={shown}
           alt=""
           fill
           priority
@@ -210,7 +212,7 @@ export function EventFlyer({ images, title, children }: EventFlyerProps) {
                       i === index ? "border-accent opacity-100" : "border-divider opacity-55",
                     )}
                   >
-                    <Image src={src} alt="" unoptimized fill className="object-cover" sizes="52px" />
+                    <Image src={mediaAtWidth(src, 160)} alt="" unoptimized fill className="object-cover" sizes="52px" />
                   </button>
                 ))}
               </div>

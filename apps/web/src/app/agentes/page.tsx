@@ -2,17 +2,14 @@ import { redirect } from "next/navigation";
 import { AgentGuide } from "@/components/mcp/AgentGuide";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata = {
   title: "Llevá la agenda a tu agente",
 };
 
 export default async function AgentsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) redirect("/auth/login?next=/agentes");
 
   return (

@@ -17,6 +17,7 @@ import { profileTypeLabel } from "@/lib/labels";
 import { ContactLinks } from "@/components/contact/ContactLinks";
 import { ReturnLink } from "@/components/layout/ReturnLink";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import { parseAgendaVista } from "@/lib/person-agenda";
 import type { Metadata } from "next";
 
@@ -65,9 +66,7 @@ export default async function AgendaPage({ params, searchParams }: Props) {
   const calendarView = parseAgendaVista(vista) !== "lista";
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   const isOwn = user?.id === profile.id;
   const [{ following, pending }, { count }, events] = await Promise.all([
@@ -86,7 +85,7 @@ export default async function AgendaPage({ params, searchParams }: Props) {
         <div className="flex items-start gap-4 sm:gap-5">
           {profile.avatar_url ? (
             <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl sm:size-20">
-              <Image src={profileMediaUrl(profile.avatar_url)} alt="" fill unoptimized className="object-cover" sizes="80px" />
+              <Image src={profileMediaUrl(profile.avatar_url, 160)} alt="" fill unoptimized className="object-cover" sizes="80px" />
             </div>
           ) : (
             <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface text-xl text-accent sm:size-20">

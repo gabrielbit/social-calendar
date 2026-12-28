@@ -3,7 +3,7 @@ import { EventDetailDialog } from "@/components/events/EventDetailDialog";
 import { EventDetailView } from "@/components/events/EventDetailView";
 import { canEditEvent } from "@/lib/event-edit-access";
 import { getOccurrenceDetail } from "@/lib/queries";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 import { safeReturnPath } from "@/lib/return-to";
 
@@ -15,10 +15,7 @@ export default async function EventDetailModalPage({ params, searchParams }: Pro
   const occurrence = await getOccurrenceDetail(occurrenceId);
   if (!occurrence) notFound();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   return (
     <EventDetailDialog>

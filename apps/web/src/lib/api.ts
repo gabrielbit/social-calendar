@@ -1,5 +1,6 @@
 import { apiUrl } from "@/lib/api-url";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export class ApiError extends Error {
   constructor(
@@ -14,7 +15,7 @@ export class ApiError extends Error {
 
 async function getAuthHeader(): Promise<Record<string, string>> {
   const supabase = await createClient();
-  await supabase.auth.getUser();
+  await currentUser();
   const {
     data: { session },
   } = await supabase.auth.getSession();

@@ -7,6 +7,7 @@ import { formatEventDate } from "@/lib/dates";
 import { isCatalogPublisher } from "@/lib/event-edit";
 import { safeReturnPath } from "@/lib/return-to";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import { getEventForEdit, getOccurrenceForEdit } from "@/lib/queries";
 
 export const metadata = {
@@ -23,9 +24,7 @@ export default async function EditEventPage({ params, searchParams }: Props) {
   const { from, ocurrencia } = await searchParams;
   const returnTo = safeReturnPath(from);
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) redirect(`/auth/login?next=/events/${eventId}/edit`);
 
   const [initial, occurrence] = await Promise.all([

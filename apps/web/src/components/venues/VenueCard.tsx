@@ -16,7 +16,7 @@ export type VenueCardData = {
 };
 
 export function VenueCard({ venue, origen }: { venue: VenueCardData; origen: AnalyticsOrigin }) {
-  const image = profileMediaUrl(venue.avatar_url);
+  const image = profileMediaUrl(venue.avatar_url, 160);
   const detail = [venueTypeLabel(venue.venue_type), venue.zone ?? venue.address].filter(Boolean).join(" · ");
   return (
     <TrackLink

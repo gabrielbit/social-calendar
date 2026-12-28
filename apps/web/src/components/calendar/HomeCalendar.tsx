@@ -83,7 +83,7 @@ function toTile(event: SocialDate, followIds: string[] = []): HomeCalendarEvent 
   const attribution = agendaAttribution(event, followIds);
   return {
     ...event,
-    cover_image_url: profileMediaUrl(event.cover_image_url),
+    cover_image_url: profileMediaUrl(event.cover_image_url, 480),
     place: [event.venue_name, event.zone ?? event.city].filter(Boolean).join(" · ") || null,
     price_label: event.is_free ? "gratis" : (event.price_label ?? null),
     is_free: Boolean(event.is_free),

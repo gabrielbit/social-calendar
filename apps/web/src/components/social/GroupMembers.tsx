@@ -27,7 +27,7 @@ export function GroupMembers({ members, loggedIn = true }: GroupMembersProps) {
               {member.avatar_url ? (
                 <div className="relative size-11 shrink-0 overflow-hidden rounded-2xl">
                   <Image
-                    src={profileMediaUrl(member.avatar_url)}
+                    src={profileMediaUrl(member.avatar_url, 160)}
                     alt=""
                     fill
                     unoptimized

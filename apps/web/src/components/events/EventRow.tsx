@@ -21,9 +21,11 @@ type EventRowProps = {
   context?:"wall"|"calendar"|"profile";
   profileId?:string;
   since?:number;
+  /** Para las primeras filas, que se ven sin hacer scroll. */
+  priority?:boolean;
 };
 
-export function EventRow({ event, href, className,audience,context,profileId,since }: EventRowProps) {
+export function EventRow({ event, href, className,audience,context,profileId,since,priority }: EventRowProps) {
   const link = href ?? `/e/${event.occurrence_id}`;
   const clock = formatEventClock(event.starts_at, event.timezone, event.all_day);
   const origen = origenDeLista(context);
@@ -38,7 +40,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
     const repeat=recurrenceLabel(plan.rrule,new Intl.DateTimeFormat("es",{weekday:"long",timeZone:event.timezone}).format(new Date(event.starts_at)),event.timezone);
     return <article className="flex min-w-0 gap-3 border-b border-border py-4 last:border-none sm:gap-5">
       <TrackLink href={link} origen={origen} accion="abrir" objeto="plan" params={{ocurrencia:event.occurrence_id}} className="relative aspect-[4/5] w-32 shrink-0 self-start overflow-hidden rounded-2xl bg-accent-soft sm:w-56" aria-label={event.title}>
-        {event.cover_image_url?<Image src={profileMediaUrl(event.cover_image_url)} alt="" fill unoptimized sizes="(max-width: 640px) 128px, 224px" className="object-cover"/>:
+        {event.cover_image_url?<Image src={profileMediaUrl(event.cover_image_url,480)} alt="" fill unoptimized priority={priority} sizes="(max-width: 640px) 128px, 224px" className="object-cover"/>:
         <span className="flex h-full flex-col items-center justify-center text-accent"><span className="text-2xl font-semibold">{new Intl.DateTimeFormat("es",{day:"numeric",timeZone:event.timezone}).format(new Date(event.starts_at))}</span>
           <span className="text-xs uppercase">{new Intl.DateTimeFormat("es",{month:"short",timeZone:event.timezone}).format(new Date(event.starts_at))}</span>        </span>}
       </TrackLink>
@@ -104,7 +106,7 @@ export function EventRow({ event, href, className,audience,context,profileId,sin
       >
         {event.cover_image_url ? (
           <Image
-            src={profileMediaUrl(event.cover_image_url)}
+            src={profileMediaUrl(event.cover_image_url, 160)}
             unoptimized
             alt=""
             fill
