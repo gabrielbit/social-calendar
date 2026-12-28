@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { env } from "../config.js";
+import { disableAgent, enableAgentBySlug, listAgentUsers, setAgentLimit } from "../agent/access.js";
+import { agentConfigured } from "../agent/client.js";
 import { handleRouteError } from "../lib/route-errors.js";
 import { assertAdmin, isAdmin } from "../services/admin-access.js";
 import {
@@ -186,6 +188,48 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       await assertAdmin(request.user.id);
       const { userId } = z.object({ userId: z.string().uuid() }).parse(request.params);
       return { admins: await removeAdmin(userId, request.user.id) };
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.get("/admin/agent-users", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      return { configured: agentConfigured(), users: await listAgentUsers() };
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/admin/agent-users", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { slug } = z.object({ slug: z.string().min(2).max(64) }).parse(request.body);
+      return { users: await enableAgentBySlug(slug, request.user.id) };
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.patch("/admin/agent-users/:userId", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { userId } = z.object({ userId: z.string().uuid() }).parse(request.params);
+      const { monthlyLimitUsd } = z
+        .object({ monthlyLimitUsd: z.number().min(0).max(1000, "El tope va de 0 a 1000 dólares") })
+        .parse(request.body);
+      return { users: await setAgentLimit(userId, monthlyLimitUsd) };
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.delete("/admin/agent-users/:userId", { preHandler: [app.authenticate] }, async (request, reply) => {
+    try {
+      await assertAdmin(request.user.id);
+      const { userId } = z.object({ userId: z.string().uuid() }).parse(request.params);
+      return { users: await disableAgent(userId) };
     } catch (error) {
       return handleRouteError(reply, error);
     }

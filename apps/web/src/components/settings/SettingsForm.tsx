@@ -10,14 +10,12 @@ import {
   profileSlugFromHandle,
   SlugSchema,
   suggestedProfileSlug,
-  type AgentProvider,
 } from "@agenda/domain";
 import { clientApiPatch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { ShareBar } from "@/components/agenda/ShareBar";
 import { LocationAutocomplete } from "@/components/settings/LocationAutocomplete";
 import { ProfilePhotoField } from "@/components/settings/ProfilePhotoField";
-import { AgentMark } from "@/components/agent/AgentMark";
 import { track } from "@/lib/analytics";
 
 type SettingsFormProps = {
@@ -39,10 +37,8 @@ type SettingsFormProps = {
     home_zone: string | null;
     notify_email: boolean;
     notify_birthdays: boolean;
-    agent_provider?: string | null;
   };
   googleConnected: boolean;
-  agentEnabled?: boolean;
 };
 
 const VISIBILITY_LABELS: Record<string, string> = {
@@ -51,16 +47,9 @@ const VISIBILITY_LABELS: Record<string, string> = {
   public: "Público",
 };
 
-const PROVIDER_OPTIONS: { value: AgentProvider; label: string }[] = [
-  { value: "openai", label: "OpenAI" },
-  { value: "anthropic", label: "Claude (Anthropic)" },
-  { value: "deepseek", label: "DeepSeek" },
-];
-
 export function SettingsForm({
   profile,
   prefs,
-  agentEnabled = false,
 }: SettingsFormProps) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(profile?.display_name ?? "");
@@ -87,11 +76,6 @@ export function SettingsForm({
   const [homeZone, setHomeZone] = useState(prefs?.home_zone ?? "");
   const [notifyEmail, setNotifyEmail] = useState(prefs?.notify_email ?? true);
   const [notifyBirthdays, setNotifyBirthdays] = useState(prefs?.notify_birthdays ?? true);
-  const [agentProvider, setAgentProvider] = useState<AgentProvider>(
-    prefs?.agent_provider === "anthropic" || prefs?.agent_provider === "deepseek"
-      ? prefs.agent_provider
-      : "openai",
-  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -134,7 +118,6 @@ export function SettingsForm({
           homeZone: homeZone || undefined,
           notifyEmail,
           notifyBirthdays,
-          ...(agentEnabled ? { agentProvider } : {}),
         });
         setAllowContact(wantsContact);
         setUsername(nextSlug);
@@ -363,32 +346,6 @@ export function SettingsForm({
           Recordatorios de cumpleaños
         </label>
       </fieldset>
-
-      {agentEnabled && (
-        <div className="rounded-2xl border border-agent/30 bg-agent-soft/40 p-4">
-          <div className="flex items-center gap-2">
-            <AgentMark size="sm" />
-            <p className="text-sm font-medium text-ink">Asistente</p>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Modelo para crear eventos desde texto o imágenes. DeepSeek no lee flyers con imagen.
-          </p>
-          <label className="mt-3 block text-sm">
-            <span className="text-ink-muted">Modelo</span>
-            <select
-              className="input-field mt-1"
-              value={agentProvider}
-              onChange={(e) => setAgentProvider(e.target.value as AgentProvider)}
-            >
-              {PROVIDER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
 
       {message && (
         <p className="text-sm text-emerald-400" role="status">

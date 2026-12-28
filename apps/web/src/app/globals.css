@@ -473,3 +473,12 @@ dialog.app-modal[open] {
   height: 0;
   pointer-events: none;
 }
+
+/* El chat flotante no tapa el final de la página ni los avisos. */
+body:has([data-agent-chat="closed"]) {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+body:has([data-agent-chat]) .section-toast {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}

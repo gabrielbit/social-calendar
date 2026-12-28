@@ -112,10 +112,8 @@ def test_embeddings_do_not_call_external_providers(
     client: TestClient, fake_backend: RecordingBackend
 ) -> None:
     with (
-        patch("src.providers.get_chat_model") as chat_model,
-        patch("src.graph.run_agent_turn") as agent_turn,
-        patch("httpx.Client.request") as http_request,
-        patch("httpx.AsyncClient.request") as async_request,
+        patch("httpx.HTTPTransport.handle_request") as http_request,
+        patch("httpx.AsyncHTTPTransport.handle_async_request") as async_request,
     ):
         response = client.post(
             "/v1/embeddings",
@@ -123,8 +121,6 @@ def test_embeddings_do_not_call_external_providers(
             json={"kind": "query", "texts": ["recuerdo de la clase en Almagro"]},
         )
     assert response.status_code == 200
-    chat_model.assert_not_called()
-    agent_turn.assert_not_called()
     http_request.assert_not_called()
     async_request.assert_not_called()
     assert fake_backend.seen == ["query: recuerdo de la clase en Almagro"]
@@ -236,13 +232,15 @@ def test_local_model_does_not_send_text_to_external_hosts(local_model_client: Te
     secret = "texto-privado-del-evento-xyz-987"
     captured: list[Any] = []
 
-    original_request = __import__("httpx").Client.request
+    transport = __import__("httpx").HTTPTransport
+    original_request = transport.handle_request
 
-    def spy(self: Any, method: str, url: Any, *args: Any, **kwargs: Any) -> Any:
-        captured.append({"method": method, "url": str(url), "kwargs": kwargs})
-        return original_request(self, method, url, *args, **kwargs)
+    def spy(self: Any, request: Any) -> Any:
+        captured.append({"url": str(request.url), "body": request.read()})
+        return original_request(self, request)
 
-    with patch("httpx.Client.request", spy):
+    # El transporte es la salida real a la red; el cliente de prueba usa uno propio.
+    with patch("httpx.HTTPTransport.handle_request", spy):
         response = local_model_client.post(
             "/v1/embeddings",
             headers=AUTH,

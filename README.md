@@ -101,8 +101,9 @@ pnpm test:ai      # modelo local de embeddings
 | `API_PORT` | api | Puerto Fastify (default 3001) |
 | `WORKER_POLL_INTERVAL_MS` | worker | Intervalo del loop (default 15000) |
 | `WORKER_BATCH_SIZE` | worker | Jobs por pase (default 10) |
-| `AI_SERVICE_URL` | api, worker | Servicio local de IA y embeddings (default `http://localhost:8000`) |
-| `AI_INTERNAL_TOKEN` | api, worker, ai | Token interno para `/v1/turns` y `/v1/embeddings` |
+| `AI_SERVICE_URL` | api, worker | Servicio local de embeddings (default `http://localhost:8000`) |
+| `AI_INTERNAL_TOKEN` | api, worker, ai | Token interno para `/v1/embeddings` |
+| `ANTHROPIC_API_KEY` | api | Clave de Claude para el asistente. Sin ella el chat no responde |
 | `SEARCH_INDEX_BATCH_SIZE` | worker | Eventos por lote de embeddings (default 8, máximo 32) |
 
 ## Migraciones
@@ -113,7 +114,7 @@ Hace falta `DATABASE_URL` en Railway. En local: `pnpm --filter @agenda/api build
 
 ## Admin y catálogo
 
-`/admin` deja configurar lugares, fuentes, criterios de revisión y usuarios admin.
+`/admin` deja configurar lugares, fuentes, criterios de revisión y usuarios admin y quién usa el asistente, con su tope mensual.
 Al arrancar, la API crea el perfil publicador **Agenda Social** y reasigna los eventos públicos de los perfiles de origen (por defecto `@gabimarin`).
 Los admins editan esos planes desde la ficha, con el mismo formulario de siempre. El plan sigue publicado como Agenda Social.
 El worker pide una sincronización diaria a la API.
@@ -140,12 +141,13 @@ Ver `SPEC.md` para el detalle completo.
 | **1A** | Auth, perfiles, eventos, ocurrencias, tags, import ICS |
 | **1B** | Agenda composable, explorar básico, RSVP, sync Google, SEO |
 | **2** | Explorar adaptativo, recordatorios email/push, constelación home |
-| **3** | pgvector, agentes LangGraph, asistente AI para promotores |
+| **3** | pgvector, asistente con IA, MCP |
 
 ## Documentación
 
 - [SPEC.md](./SPEC.md) — visión y features
 - [docs/analytics-eventos.md](./docs/analytics-eventos.md) — nombres de eventos de Google Analytics
+- [docs/asistente.md](./docs/asistente.md) — chat con IA: herramientas, permisos y costos
 - [docs/MCP.md](./docs/MCP.md) — agentes vía MCP y OAuth
 - [docs/adr/](./docs/adr/) — decisiones de arquitectura
 - [docs/contracts/api.md](./docs/contracts/api.md) — contrato REST
