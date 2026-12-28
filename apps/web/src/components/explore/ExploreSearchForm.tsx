@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { track } from "@/lib/analytics";
 
@@ -21,7 +22,7 @@ export function ExploreSearchForm({
     <form
       action="/explorar"
       role="search"
-      className="mb-6 flex gap-2"
+      className="relative min-w-0 flex-1"
       onSubmit={(event) => {
         const value = String(new FormData(event.currentTarget).get("q") ?? "").trim();
         track("explorar", "buscar", "planes", { valor: value ? "conTexto" : "sinTexto", largo: value.length });
@@ -29,7 +30,7 @@ export function ExploreSearchForm({
     >
       <input
         key={q}
-        className="input-field min-w-0 flex-1"
+        className="input-field h-10 py-0 pl-10"
         name="q"
         type="search"
         defaultValue={q}
@@ -41,8 +42,12 @@ export function ExploreSearchForm({
       {hidden.map((field) => (
         <input key={field.name} type="hidden" name={field.name} value={field.value} />
       ))}
-      <button className="btn-accent" type="submit">
-        Buscar
+      <button
+        className="absolute inset-y-0 left-0 inline-flex w-10 items-center justify-center rounded-xl text-ink-muted hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+        type="submit"
+        aria-label="Buscar"
+      >
+        <Search size={16} aria-hidden />
       </button>
     </form>
   );
