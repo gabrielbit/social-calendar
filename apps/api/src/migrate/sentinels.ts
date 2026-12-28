@@ -38,4 +38,5 @@ export const MIGRATION_SENTINELS: Record<string, string> = {
   "20261224220000": "select to_regclass('public.catalog_event_links') is not null",
   "20261224230000":
     "select position('semantic_distance_limit' in pg_get_functiondef(p.oid)) > 0 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'search_events'",
+  "20261228120000": "select to_regclass('public.mcp_image_uploads') is not null",
 };

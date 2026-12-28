@@ -13,6 +13,7 @@ import eventsRoutes from "./routes/events.js";
 import healthRoutes from "./routes/health.js";
 import ingestRoutes from "./routes/ingest.js";
 import mcpRoutes from "./routes/mcp.js";
+import mcpImageRoutes from "./routes/mcp-images.js";
 import moderationRoutes from "./routes/moderation.js";
 import { oauthAccountRoutes, oauthPublicRoutes } from "./routes/oauth.js";
 import profilesRoutes from "./routes/profiles.js";
@@ -78,6 +79,7 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
       await api.register(agentRoutes);
       await api.register(adminRoutes);
       await api.register(oauthAccountRoutes, { prefix: "/oauth" });
+      await api.register(mcpImageRoutes);
     },
     { prefix: "/api" },
   );

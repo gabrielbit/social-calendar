@@ -36,11 +36,15 @@ página o desde **Ajustes**.
 | `get_my_profile` | Perfil autenticado |
 | `list_events` / `get_event` | Leer planes |
 | `create_event` / `update_event` | Crear y editar planes |
-| `upload_event_image` | Subir imagen por URL o base64 |
+| `prepare_event_image_upload` | Crear un enlace para que la persona suba la imagen |
+| `get_event_image_upload` | Ver si esa subida ya terminó |
+| `upload_event_image` | Guardar imagen por archivo de ChatGPT, URL, uploadId o base64 mínimo |
 | `search_people` / `list_following` | Buscar y ver seguidos |
 | `follow_person` / `unfollow_person` | Seguir o dejar de seguir |
 
-`create_event` y `update_event` también aceptan `imageUrl` o `imageBase64`. Si `create_event` encuentra un original vigente parecido, no publica ni repostea: devuelve las coincidencias. Solo crea otra ficha cuando la persona confirma que es otro evento (`independent: true`).
+La imagen no tiene que pasar por el modelo. En ChatGPT, `upload_event_image`, `create_event` y `update_event` aceptan el archivo adjunto en `image`. Si hay una URL https pública, usá `imageUrl`. En Claude u otro chat sin transferencia de archivos, el agente crea un enlace con `prepare_event_image_upload` y la persona sube la foto en `/mcp/imagen/…`. `imageBase64` queda solo para una imagen mínima generada en el momento: una foto pegada en base64 llega cortada y el servidor la rechaza si está incompleta.
+
+`create_event` y `update_event` también aceptan esas mismas fuentes de imagen. Si `create_event` encuentra un original vigente parecido, no publica ni repostea: devuelve las coincidencias. Solo crea otra ficha cuando la persona confirma que es otro evento (`independent: true`).
 
 ## Scopes
 
