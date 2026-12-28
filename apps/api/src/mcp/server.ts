@@ -35,6 +35,7 @@ export function buildMcpServer(identity: McpIdentity) {
       name: tool.name,
       description: tool.description,
       inputSchema: tool.inputSchema,
+      ...(tool.meta ? { _meta: tool.meta } : {}),
     })),
   }));
 

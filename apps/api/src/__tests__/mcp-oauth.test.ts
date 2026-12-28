@@ -21,6 +21,9 @@ describe("OAuth MCP", () => {
   it("cada tool exige su scope", () => {
     expect(requiredScopeForTool("list_events")).toBe("events:read");
     expect(requiredScopeForTool("create_event")).toBe("events:write");
+    expect(requiredScopeForTool("prepare_event_image_upload")).toBe("events:write");
+    expect(requiredScopeForTool("get_event_image_upload")).toBe("events:write");
+    expect(requiredScopeForTool("upload_event_image")).toBe("events:write");
     expect(requiredScopeForTool("search_people")).toBe("people:read");
     expect(requiredScopeForTool("follow_person")).toBe("people:write");
   });

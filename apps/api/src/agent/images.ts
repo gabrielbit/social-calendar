@@ -1,4 +1,4 @@
-import { decodeEventImage } from "../mcp/media.js";
+import { readEventImageBytes } from "../mcp/media.js";
 import { createServiceClient } from "../lib/supabase.js";
 
 const MARKER = "/storage/v1/object/public/media/";
@@ -23,7 +23,7 @@ export async function readOwnImage(url: string, userId: string) {
   if (error || !data) throw new Error("No se pudo leer la imagen");
   const buffer = Buffer.from(await data.arrayBuffer());
   if (buffer.length > MAX_BYTES) throw new Error("La imagen es muy pesada");
-  const { mime } = decodeEventImage(buffer.toString("base64"), data.type);
+  const { mime } = readEventImageBytes(buffer);
   if (!READABLE.includes(mime as ReadableMime)) throw new Error("Usá una imagen JPEG, PNG, WEBP o GIF");
   return {
     type: "image" as const,

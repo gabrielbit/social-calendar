@@ -7,7 +7,6 @@ import { FollowButton } from "@/components/agenda/FollowButton";
 import { VenueCard, type VenueCardData } from "@/components/venues/VenueCard";
 import { EventDayList } from "@/components/events/EventDayList";
 import { Container } from "@/components/layout/Container";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { getFeaturedTags } from "@/lib/queries";
 import { relationships } from "@/lib/profile-queries";
 import {
@@ -113,17 +112,19 @@ export default async function ExplorarPage({ searchParams }: Props) {
   );
 
   return (
-    <Container className="py-8 sm:py-12">
-      <PageHeader title="Explorar" description="Buscá una persona, un lugar o un plan." />
-      <ExploreSearchForm q={q} hidden={hidden} />
+    <Container className="py-4 sm:py-6">
+      <h1 className="sr-only">Explorar</h1>
+      <div className="relative z-20 mb-6 flex items-center gap-2">
+        <ExploreSearchForm q={q} hidden={hidden} />
+        <Suspense fallback={<div className="h-10 w-11 animate-pulse rounded-xl bg-surface sm:w-96" />}>
+          <ExploreFilters tags={tags} when={when} />
+        </Suspense>
+      </div>
 
       {q ? (
         <section className="mb-8" aria-label="Planes">
           <h2 className="mb-3 text-lg font-medium">Planes</h2>
-          <Suspense fallback={<div className="h-24 animate-pulse rounded-2xl bg-surface" />}>
-            <ExploreFilters tags={tags} when={when} />
-          </Suspense>
-          <div className="mt-10">
+          <div>
             {plansError ? (
               <p role="alert">{typeof plansError === "string" ? plansError : "No se pudieron consultar los planes. Revisá los filtros e intentá de nuevo."}</p>
             ) : (
@@ -181,12 +182,8 @@ export default async function ExplorarPage({ searchParams }: Props) {
 
       {!q ? (
         <>
-          <h2 className="mb-3 text-lg font-medium">Planes</h2>
-          <Suspense fallback={<div className="h-24 animate-pulse rounded-2xl bg-surface" />}>
-            <ExploreFilters tags={tags} when={when} />
-          </Suspense>
-
-          <section className="mt-10" aria-label="Resultados">
+          {venues.length > 0 ? <h2 className="mb-3 text-lg font-medium">Planes</h2> : null}
+          <section aria-label="Resultados">
             {plansError ? <p role="alert">{typeof plansError === "string" ? plansError : "No se pudieron consultar los planes. Revisá los filtros e intentá de nuevo."}</p> : when === "past" ? (
               <SearchHitList
                 events={results}
