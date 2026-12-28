@@ -97,6 +97,9 @@ export function AgentGuide() {
         <blockquote className="mt-3 rounded-xl border border-border bg-canvas px-3 py-3 text-sm text-ink">
           {CREATE_EXAMPLE}
         </blockquote>
+        <p className="mt-3 text-xs text-ink-muted">
+          Si adjuntás una foto, el agente tiene que usar el archivo o un enlace de subida. Pegarla en base64 la deja rota o a medias.
+        </p>
       </section>
     </div>
   );

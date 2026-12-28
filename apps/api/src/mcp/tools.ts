@@ -6,14 +6,30 @@ import { createEvent, updateEvent } from "../services/events.js";
 import { RepostMatchRequiredError } from "../services/event-repost-matches.js";
 import { getOwnerProfile } from "../services/profiles.js";
 import { asDescriptionHtml, defaultEndsAt, toOffsetDateTime } from "./dates.js";
-import { decodeEventImage, downloadEventImage, resolveCoverImage, uploadEventImage } from "./media.js";
+import { getEventImageUpload, prepareEventImageUpload } from "./image-uploads.js";
+import { resolveCoverImage } from "./media.js";
 import type { McpScope } from "../oauth/scopes.js";
+
+const OPENAI_FILE_SCHEMA = {
+  type: "object",
+  properties: {
+    download_url: { type: "string" },
+    file_id: { type: "string" },
+    mime_type: { type: "string" },
+    file_name: { type: "string" },
+  },
+  required: ["download_url", "file_id"],
+  additionalProperties: false,
+} as const;
+
+const IMAGE_FILE_META = { "openai/fileParams": ["image"] };
 
 export type McpToolDefinition = {
   name: string;
   description: string;
   scope: McpScope;
   inputSchema: Record<string, unknown>;
+  meta?: Record<string, unknown>;
 };
 
 export const MCP_TOOLS: McpToolDefinition[] = [
@@ -54,15 +70,42 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
-    name: "upload_event_image",
+    name: "prepare_event_image_upload",
     description:
-      "Sube una imagen para un plan. Pasá imageUrl (https) o imageBase64. Devuelve coverImageUrl para usarlo al crear o editar.",
+      "Crea un enlace de un solo uso para que la persona suba la imagen del plan desde el navegador. Usalo cuando no haya una URL https pública ni un archivo de ChatGPT. No pidas ni pegues la imagen en base64: el modelo la corta y queda rota o a medias. Devolvé uploadUrl a la persona y después consultá get_event_image_upload.",
+    scope: "events:write",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_event_image_upload",
+    description:
+      "Consulta si la persona ya subió la imagen del enlace. Cuando status=uploaded, usá coverImageUrl o uploadId al crear o editar el plan.",
     scope: "events:write",
     inputSchema: {
       type: "object",
       properties: {
-        imageUrl: { type: "string" },
-        imageBase64: { type: "string" },
+        uploadId: { type: "string", description: "ID devuelto por prepare_event_image_upload" },
+      },
+      required: ["uploadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "upload_event_image",
+    description:
+      "Guarda una imagen de plan y devuelve coverImageUrl. En ChatGPT pasá el archivo adjunto en image. Si hay una URL https pública, usá imageUrl. Si la persona adjuntó la foto en el chat y no hay URL, llamá antes a prepare_event_image_upload y después pasá uploadId. No uses imageBase64 para fotos: llega incompleta.",
+    scope: "events:write",
+    meta: IMAGE_FILE_META,
+    inputSchema: {
+      type: "object",
+      properties: {
+        image: OPENAI_FILE_SCHEMA,
+        imageUrl: { type: "string", description: "URL https pública de la imagen" },
+        uploadId: { type: "string", description: "Subida ya completada con prepare_event_image_upload" },
+        imageBase64: {
+          type: "string",
+          description: "Solo para una imagen mínima generada en el acto. No uses esto con fotos adjuntas.",
+        },
         imageMimeType: { type: "string" },
       },
       additionalProperties: false,
@@ -71,11 +114,14 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "create_event",
     description:
-      "Crea un plan publicado. Pedí título, inicio y lugar (o locationMode=online). Podés adjuntar imagen con imageUrl o imageBase64. Si no mandás fin, dura 2 horas. Si hay un original vigente parecido, no crea ni repostea: devuelve coincidencias para que la persona elija difundir o publicar como otro evento. Mandá independent=true solo si confirma que es otro evento.",
+      "Crea un plan publicado. Pedí título, inicio y lugar (o locationMode=online). Para la portada usá image (archivo de ChatGPT), imageUrl https, uploadId de una subida ya hecha o coverImageUrl. No pegues fotos en imageBase64. Si no mandás fin, dura 2 horas. Si hay un original vigente parecido, no crea ni repostea: devuelve coincidencias para que la persona elija difundir o publicar como otro evento. Mandá independent=true solo si confirma que es otro evento.",
     scope: "events:write",
+    meta: IMAGE_FILE_META,
     inputSchema: {
       type: "object",
       properties: {
+        image: OPENAI_FILE_SCHEMA,
+        uploadId: { type: "string" },
         title: { type: "string" },
         startsAt: { type: "string", description: "Inicio ISO 8601 o fecha local" },
         endsAt: { type: "string" },
@@ -89,7 +135,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         rrule: { type: "string", description: "Recurrencia iCal. Ejemplos: FREQ=WEEKLY;BYDAY=TH, FREQ=WEEKLY;COUNT=8, FREQ=WEEKLY;UNTIL=20261226T235959Z" },
         coverImageUrl: { type: "string" },
         imageUrl: { type: "string" },
-        imageBase64: { type: "string" },
+        imageBase64: {
+          type: "string",
+          description: "No uses esto con fotos adjuntas. Preferí image, imageUrl o uploadId.",
+        },
         imageMimeType: { type: "string" },
         isFree: { type: "boolean" },
         priceLabel: { type: "string" },
@@ -106,12 +155,16 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "update_event",
-    description: "Edita un plan propio. Mandá eventId y solo los campos que cambian. También puede reemplazar la imagen.",
+    description:
+      "Edita un plan propio. Mandá eventId y solo los campos que cambian. Para reemplazar la imagen usá image (archivo de ChatGPT), imageUrl https, uploadId o coverImageUrl. No pegues fotos en imageBase64.",
     scope: "events:write",
+    meta: IMAGE_FILE_META,
     inputSchema: {
       type: "object",
       properties: {
         eventId: { type: "string" },
+        image: OPENAI_FILE_SCHEMA,
+        uploadId: { type: "string" },
         title: { type: "string" },
         startsAt: { type: "string" },
         endsAt: { type: "string" },
@@ -125,7 +178,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         rrule: { type: ["string", "null"], description: "Nueva recurrencia iCal, o null para dejar de repetir. Para cortar una serie sin borrarla usá UNTIL o COUNT." },
         coverImageUrl: { type: ["string", "null"] },
         imageUrl: { type: "string" },
-        imageBase64: { type: "string" },
+        imageBase64: {
+          type: "string",
+          description: "No uses esto con fotos adjuntas. Preferí image, imageUrl o uploadId.",
+        },
         imageMimeType: { type: "string" },
         isFree: { type: "boolean" },
         priceLabel: { type: "string" },
@@ -241,6 +297,17 @@ async function resolveProfileId(input: { profileId?: string; slug?: string }) {
 
 function eventUrl(occurrenceId: string) {
   return `/e/${occurrenceId}`;
+}
+
+function coverImageInput(args: Record<string, unknown>) {
+  return {
+    coverImageUrl: typeof args.coverImageUrl === "string" ? args.coverImageUrl : undefined,
+    imageUrl: typeof args.imageUrl === "string" ? args.imageUrl : undefined,
+    imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
+    imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
+    uploadId: typeof args.uploadId === "string" ? args.uploadId : undefined,
+    image: args.image,
+  };
 }
 
 function first<T>(value: T | T[] | null | undefined): T | null {
@@ -406,18 +473,23 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
     return mapEventForAgent(event as Record<string, unknown>, (occurrences ?? []) as Array<Record<string, unknown>>);
   }
 
+  if (name === "prepare_event_image_upload") {
+    return prepareEventImageUpload(userId);
+  }
+
+  if (name === "get_event_image_upload") {
+    if (typeof args.uploadId !== "string" || !args.uploadId) throw new Error("Indicá uploadId");
+    return getEventImageUpload(userId, args.uploadId);
+  }
+
   if (name === "upload_event_image") {
-    if (typeof args.imageBase64 === "string" && args.imageBase64) {
-      const decoded = decodeEventImage(args.imageBase64, typeof args.imageMimeType === "string" ? args.imageMimeType : null);
-      const coverImageUrl = await uploadEventImage(userId, decoded.buffer, decoded.mime);
-      return { coverImageUrl };
+    const coverImageUrl = await resolveCoverImage(userId, coverImageInput(args));
+    if (!coverImageUrl) {
+      throw new Error(
+        "Pasá image (archivo de ChatGPT), imageUrl, uploadId o imageBase64. Si la foto está adjunta en el chat, usá prepare_event_image_upload.",
+      );
     }
-    if (typeof args.imageUrl === "string" && args.imageUrl) {
-      const downloaded = await downloadEventImage(args.imageUrl);
-      const coverImageUrl = await uploadEventImage(userId, downloaded.buffer, downloaded.mime);
-      return { coverImageUrl };
-    }
-    throw new Error("Pasá imageUrl o imageBase64");
+    return { coverImageUrl };
   }
 
   if (name === "create_event") {
@@ -434,12 +506,7 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
         : args.onlineUrl
           ? "online"
           : "physical";
-    const coverImageUrl = await resolveCoverImage(userId, {
-      coverImageUrl: typeof args.coverImageUrl === "string" ? args.coverImageUrl : undefined,
-      imageUrl: typeof args.imageUrl === "string" ? args.imageUrl : undefined,
-      imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
-      imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
-    });
+    const coverImageUrl = await resolveCoverImage(userId, coverImageInput(args));
     let result;
     try {
       result = await createEvent(
@@ -525,12 +592,7 @@ export async function executeMcpTool(name: string, args: Record<string, unknown>
       patch.editorialStatus = args.editorialStatus;
       if (args.editorialStatus === "published") patch.publisher = publisher;
     }
-    const coverImageUrl = await resolveCoverImage(userId, {
-      coverImageUrl: typeof args.coverImageUrl === "string" ? args.coverImageUrl : undefined,
-      imageUrl: typeof args.imageUrl === "string" ? args.imageUrl : undefined,
-      imageBase64: typeof args.imageBase64 === "string" ? args.imageBase64 : undefined,
-      imageMimeType: typeof args.imageMimeType === "string" ? args.imageMimeType : undefined,
-    });
+    const coverImageUrl = await resolveCoverImage(userId, coverImageInput(args));
     if (coverImageUrl !== undefined) patch.coverImageUrl = coverImageUrl;
     if (args.coverImageUrl === null) patch.coverImageUrl = null;
     const result = await updateEvent(userId, eventId, patch);
