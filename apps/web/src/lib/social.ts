@@ -208,3 +208,13 @@ export function collapseRecurringPlans(events:SocialDate[], calendar=false, orde
   if(order==="start") return collapsed.sort(byStart);
   return mixPublicationBursts(collapsed.sort(byActivity));
 }
+
+export const WALL_PREVIEW = 30;
+
+/** Los primeros planes de «Próximos», ya ordenados. Devuelve null si la lista entera es corta. */
+export function wallPreview(events:SocialDate[], now:Date, zone:string) {
+  if(events.length<=WALL_PREVIEW) return null;
+  const all=collapseRecurringPlans(filterPlans(events,{range:"todo",now,zone,location:""}));
+  if(all.length<=WALL_PREVIEW) return null;
+  return {events:all.slice(0,WALL_PREVIEW),total:all.length};
+}

@@ -6,7 +6,7 @@ import { getOccurrenceDetail } from "@/lib/queries";
 import { appUrl } from "@/lib/dates";
 import { profileMediaUrl } from "@/lib/profile-media";
 import { eventSharePreview } from "@/lib/share-preview";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import { safeReturnPath } from "@/lib/return-to";
 import type { Metadata } from "next";
 
@@ -94,10 +94,7 @@ export default async function CanonicalEventPage({ params, searchParams }: Props
   const occurrence = await getOccurrenceDetail(occurrenceId);
   if (!occurrence) notFound();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   const jsonLd = buildJsonLd(occurrence);
 

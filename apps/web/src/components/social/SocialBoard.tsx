@@ -12,17 +12,18 @@ import { EventDayList } from "@/components/events/EventDayList";
 import { EventRow } from "@/components/events/EventRow";
 import { GroupManager } from "./Groups";
 import { useWeeklyVisit } from "./Updates";
+import { useFullWall } from "./useFullWall";
 import { ShareViewButton } from "./ShareViewButton";
 import { capaAnalytics, track } from "@/lib/analytics";
 import type { AgendaPerson } from "@/lib/person-agenda";
 
-type BoardProps=SocialData & {calendar?:boolean; now:string; person?:AgendaPerson|null};
+type BoardProps=SocialData & {calendar?:boolean; now:string; person?:AgendaPerson|null; /** Sólo si «events» trae apenas los primeros planes. */ total?:number};
 
 function store(key:string,value:string) {
   try{localStorage.setItem(key,value)}catch{/* Session-only preferences. */}
 }
 
-export function SocialBoard({events,audience,calendar=false,now,person=null}:BoardProps) {
+export function SocialBoard({events:received,total,audience,calendar=false,now,person=null}:BoardProps) {
   const params=useSearchParams();
   const router=useRouter();
   const range=parseRange(params.get("rango"));
@@ -39,6 +40,10 @@ export function SocialBoard({events,audience,calendar=false,now,person=null}:Boa
   const [limit,setLimit]=useState(30);
   const [preferred,setPreferred]=useState(defaultLayers);
   const [agendasOpen,setAgendasOpen]=useState(false);
+  const partial=total!==undefined;
+  const wall=useFullWall(received,partial&&(limit>received.length||Boolean(location)||editing));
+  const preview=partial&&!wall.events;
+  const events=wall.events??received;
   const key=socialLayersKey(audience.id);
   const locationKey=zonePreferenceKey(audience.id);
   const [clock,setClock]=useState(()=>new Date(now));
@@ -85,7 +90,8 @@ export function SocialBoard({events,audience,calendar=false,now,person=null}:Boa
   const wallGroup=!calendar?audience.groups.find(item=>item.id===params.get("grupo")):undefined;
   const wallSource=wallPerson?{personId:wallPerson.id,name:wallPerson.name}:wallPlace?{venueId:wallPlace.id,name:wallPlace.name}:wallGroup?{groupId:wallGroup.id,name:wallGroup.name}:null;
   const visibleEvents=person?events.filter(event=>event.author_id===person.id||event.reposts.some(post=>post.id===person.id)):wallSource?events.filter(event=>planMatchesSource(event,wallSource)):events;
-  const data=collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped||wallSource?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar,wallChronological(range,day,Boolean(wallSource))?"start":"activity");
+  // El adelanto ya viene ordenado del servidor: reordenar una parte cambiaría el resultado.
+  const data=preview&&!location?received.filter(event=>Date.parse(event.ends_at)>+clock):collapseRecurringPlans(filterPlans(visibleEvents,{range,day,location:scoped||wallSource?"":location,now:clock,zone,layers:calendar&&!scoped?layers:undefined}),calendar,wallChronological(range,day,Boolean(wallSource))?"start":"activity");
   const bounds=dateWindow(clock,range,zone);
   const fmt=new Intl.DateTimeFormat("es-AR",{day:"numeric",month:"short",timeZone:zone});
   const newCount=since?data.filter(e=>Date.parse(e.published_at)>since).length:0;
@@ -230,8 +236,9 @@ export function SocialBoard({events,audience,calendar=false,now,person=null}:Boa
     {bounds.end&&!day&&<p className="mb-3 text-sm text-ink-muted">{fmt.format(bounds.start)} – {fmt.format(new Date(+bounds.end-1))}
       {since?` · ${newCount?`${newCount} ${newCount===1?"plan nuevo":"planes nuevos"}`:"Estás al día"}`:""}</p>}
     {calendar?<EventDayList events={data.slice(0,limit)} audience={audience} empty={empty} since={since} stickyDays/>:
-        data.length?data.slice(0,limit).map(event=><EventRow key={event.occurrence_id} event={event} audience={audience} context="wall" since={since}/>):empty}
-    {data.length>limit&&<button className="btn-secondary mt-5" onClick={()=>{track(origen,"ver","mas");const next=limit+30;setLimit(next);try{sessionStorage.setItem(`agenda:limit:${locationKey}:${params.toString()}`,String(next))}catch{/* Optional. */}}}>Ver más planes</button>}
+        data.length?data.slice(0,limit).map((event,index)=><EventRow key={event.occurrence_id} event={event} audience={audience} context="wall" since={since} priority={index<2}/>):preview&&!wall.failed?<p role="status" className="text-sm text-ink-muted">Buscando planes…</p>:empty}
+    {wall.failed&&<p role="alert" className="mt-5 text-sm text-ink-muted">No pudimos cargar el resto de los planes.</p>}
+    {(preview||data.length>limit)&&<button className="btn-secondary mt-5" disabled={wall.loading} onClick={()=>{if(wall.failed){wall.retry();return;}track(origen,"ver","mas");const next=limit+30;setLimit(next);try{sessionStorage.setItem(`agenda:limit:${locationKey}:${params.toString()}`,String(next))}catch{/* Optional. */}}}>{wall.loading?"Cargando planes…":wall.failed?"Reintentar":"Ver más planes"}</button>}
     {range==="semana"&&data.length>0&&<Link href={url({rango:"proxima"})} className="mt-6 block text-sm text-accent" onClick={()=>track(origen,"filtro","rango",{valor:"proxima"})}>Próxima semana →</Link>}
   </div>
 }

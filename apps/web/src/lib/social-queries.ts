@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { missingVenueSchema } from "@/lib/schema-compat";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 import type {Audience, PersonalState, PlanChange, SocialData, SocialDate} from "./social";
 
 function requireData<T>(result:{data:T|null;error:{message:string}|null}):T {
@@ -11,7 +12,7 @@ function requireData<T>(result:{data:T|null;error:{message:string}|null}):T {
 
 const currentAudience=cache(async ():Promise<Audience>=>{
   const db=await createClient();
-  const {data:{user}}=await db.auth.getUser();
+  const user=await currentUser();
   if(!user) return {id:null,name:"",private:false,groups:[],follows:[],people:[],places:[],venueFollows:[],connected:false,syncGoing:false};
   const [profile,groups,follows,venueFollows,connections]=await Promise.all([
     db.from("profiles_public").select("display_name,is_private").eq("id",user.id).maybeSingle(),
@@ -29,22 +30,13 @@ const currentAudience=cache(async ():Promise<Audience>=>{
     ? []
     : requireData(venueFollows).map(row=>row.venue_id);
   const followIds=requireData(follows).map(row=>row.following_id);
-  let people:{id:string;slug:string;name:string}[]=[];
-  if(followIds.length){
-    const followed=await db.from("profiles_public").select("id,slug,display_name").in("id",followIds);
-    if(!followed.error){
-      people=(followed.data??[]).map(row=>({id:row.id,slug:row.slug,name:row.display_name}))
-        .sort((a,b)=>a.name.localeCompare(b.name,"es"));
-    }
-  }
-  let places:{id:string;slug:string;name:string}[]=[];
-  if(followedVenues.length){
-    const venues=await db.from("venues").select("id,slug,name").in("id",followedVenues);
-    if(!venues.error){
-      places=(venues.data??[]).flatMap(row=>row.slug?[{id:row.id,slug:row.slug,name:row.name}]:[])
-        .sort((a,b)=>a.name.localeCompare(b.name,"es"));
-    }
-  }
+  const [followed,venues]=await Promise.all([
+    followIds.length?db.from("profiles_public").select("id,slug,display_name").in("id",followIds):null,
+    followedVenues.length?db.from("venues").select("id,slug,name").in("id",followedVenues):null,
+  ]);
+  const byName=(a:{name:string},b:{name:string})=>a.name.localeCompare(b.name,"es");
+  const people=(followed?.data??[]).map(row=>({id:row.id,slug:row.slug,name:row.display_name})).sort(byName);
+  const places=(venues?.data??[]).flatMap(row=>row.slug?[{id:row.id,slug:row.slug,name:row.name}]:[]).sort(byName);
   return {id:user.id,name:profile.data?.display_name??"",private:profile.data?.is_private??true,
     groups:requireData(groups),follows:followIds,people,places,
     venueFollows:followedVenues,

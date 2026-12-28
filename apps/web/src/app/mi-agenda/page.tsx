@@ -7,6 +7,7 @@ import { readProfile, relationships } from "@/lib/profile-queries";
 import { parsePersonSlug } from "@/lib/person-agenda";
 import { parseDay, parseVista } from "@/lib/view-url";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata = { title: "Calendario" };
 
@@ -19,9 +20,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   if (slug && !profile) notFound();
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   const following = profile && user && user.id !== profile.id
     ? (await relationships(user.id, [profile.id])).following.has(profile.id)
     : false;

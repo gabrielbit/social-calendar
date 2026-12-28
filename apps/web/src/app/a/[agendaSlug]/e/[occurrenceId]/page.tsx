@@ -6,7 +6,7 @@ import { getOccurrenceDetail, getProfileBySlug } from "@/lib/queries";
 import type { Metadata } from "next";
 import { appUrl } from "@/lib/dates";
 import { eventSharePreview } from "@/lib/share-preview";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 type Props = {
   params: Promise<{ agendaSlug: string; occurrenceId: string }>;
@@ -49,10 +49,7 @@ export default async function ContextualEventPage({ params }: Props) {
   if (profile.id !== occurrence.event.author_id &&
       !occurrence.social.events[0]?.reposts.some(post=>post.id===profile.id)) notFound();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   return (
     <Container className="py-10 sm:py-14">

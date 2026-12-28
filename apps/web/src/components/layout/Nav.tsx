@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { AgentChat } from "@/components/agent/AgentChat";
+import { currentUser } from "@/lib/supabase/user";
 import { Container } from "@/components/layout/Container";
 import { NavLinks } from "@/components/layout/NavLinks";
 import { AccountMenu } from "@/components/layout/AccountMenu";
@@ -21,9 +22,7 @@ function googleAvatarUrl(user: {
 
 export async function Nav() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
 
   const name =
     (typeof user?.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
@@ -36,17 +35,13 @@ export async function Nav() {
   let isAdmin = false;
   let hasAgent = false;
   if (user) {
-    const { data } = await supabase
-      .from("profiles_public")
-      .select("slug, avatar_url")
-      .eq("id", user.id)
-      .maybeSingle();
-    profile = data ? `/a/${data.slug}` : "/onboarding";
-    avatarUrl = data ? profileMediaUrl(data.avatar_url) : googleAvatarUrl(user);
-    const [{ data: admin }, { data: entitlement }] = await Promise.all([
+    const [{ data }, { data: admin }, { data: entitlement }] = await Promise.all([
+      supabase.from("profiles_public").select("slug, avatar_url").eq("id", user.id).maybeSingle(),
       supabase.from("admin_users").select("user_id").eq("user_id", user.id).maybeSingle(),
       supabase.from("agent_entitlements").select("enabled").eq("user_id", user.id).maybeSingle(),
     ]);
+    profile = data ? `/a/${data.slug}` : "/onboarding";
+    avatarUrl = data ? profileMediaUrl(data.avatar_url, 160) : googleAvatarUrl(user);
     isAdmin = Boolean(admin);
     hasAgent = Boolean(entitlement?.enabled);
   }

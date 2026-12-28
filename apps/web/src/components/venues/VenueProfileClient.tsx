@@ -37,7 +37,7 @@ function toTile(event: VenueProfileEvent): HomeCalendarEvent {
     ends_at: event.ends_at,
     all_day: event.all_day,
     timezone: event.timezone,
-    cover_image_url: profileMediaUrl(event.cover_image_url),
+    cover_image_url: profileMediaUrl(event.cover_image_url, 480),
     author_slug: event.author_slug,
     author_name: event.author_name,
     zone: null,
@@ -135,7 +135,7 @@ export function VenueProfileClient({ slug, venueName, events }: VenueProfileClie
               const timeLabel = event.all_day
                 ? "Todo el día"
                 : formatEventClock(event.starts_at, event.timezone);
-              const cover = profileMediaUrl(event.cover_image_url);
+              const cover = profileMediaUrl(event.cover_image_url, 160);
               return (
                 <li key={event.occurrence_id} className="p-4">
                   <div className="flex items-start gap-4">

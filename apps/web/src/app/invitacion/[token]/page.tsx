@@ -5,6 +5,7 @@ import { Container } from "@/components/layout/Container";
 import { AcceptGroupInvitation } from "@/components/social/Groups";
 import { UUID } from "@/lib/auth-return";
 import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata: Metadata = {
   title: "Invitación a un grupo privado",
@@ -21,7 +22,7 @@ export default async function InvitationPage({ params }: Props) {
     ? await client.rpc("preview_group_invitation", { p_token: token })
       .maybeSingle<{ name: string | null }>()
     : { data: null, error: null };
-  const { data: { user } } = await client.auth.getUser();
+  const user = await currentUser();
   const { data: profile } = invitation && user
     ? await client.from("profiles").select("display_name,slug").eq("id", user.id).maybeSingle()
     : { data: null };

@@ -5,7 +5,7 @@ import { GroupMembers } from "@/components/social/GroupMembers";
 import { Container } from "@/components/layout/Container";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { readGroupPage } from "@/lib/group-queries";
-import { createClient } from "@/lib/supabase/server";
+import { currentUser } from "@/lib/supabase/user";
 
 export const metadata: Metadata = {
   title: "Integrantes del grupo",
@@ -16,10 +16,7 @@ type Props = { params: Promise<{ groupId: string }> };
 
 export default async function GroupMembersPage({ params }: Props) {
   const { groupId } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await currentUser();
   if (!user) redirect(`/auth/login?next=/grupos/${groupId}`);
 
   const group = await readGroupPage(groupId, user.id);
