@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .config import get_settings, provider_available, tavily_available
+from .config import get_settings
 from .embeddings import (
     DIMENSIONS,
     MAX_TEXT_CHARS,
@@ -16,23 +16,8 @@ from .embeddings import (
     embed_texts,
     embedding_status,
 )
-from .graph import run_agent_turn
 
 app = FastAPI(title="Agenda AI", version="0.1.0")
-
-
-class TurnRequest(BaseModel):
-    userId: str
-    provider: Literal["openai", "anthropic", "deepseek"] = "openai"
-    text: str = ""
-    imageUrls: list[str] = Field(default_factory=list)
-    history: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class TurnResponse(BaseModel):
-    skillId: str
-    message: str
-    draft: dict[str, Any] | None = None
 
 
 class EmbeddingsRequest(BaseModel):
@@ -69,34 +54,8 @@ def verify_internal_token(authorization: str | None = Header(default=None)) -> N
 def health() -> dict[str, Any]:
     return {
         "status": "ok",
-        "providers": {
-            "openai": provider_available("openai"),
-            "anthropic": provider_available("anthropic"),
-            "deepseek": provider_available("deepseek"),
-        },
-        "tools": {
-            "tavily": tavily_available(),
-        },
         "embeddings": embedding_status(),
     }
-
-
-@app.post("/v1/turns", response_model=TurnResponse, dependencies=[Depends(verify_internal_token)])
-async def turns(body: TurnRequest) -> TurnResponse:
-    if not body.text.strip() and not body.imageUrls:
-        raise HTTPException(status_code=400, detail="text or imageUrls required")
-
-    result = await run_agent_turn(
-        text=body.text,
-        image_urls=body.imageUrls[:12],
-        provider=body.provider,
-        history=body.history,
-    )
-    return TurnResponse(
-        skillId=result["skillId"],
-        message=result["message"],
-        draft=result.get("draft"),
-    )
 
 
 @app.post(

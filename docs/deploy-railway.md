@@ -38,6 +38,7 @@ Railway → servicio API → **Settings**:
 - `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` de la conexión con Google Calendar
 - `TOKEN_ENCRYPTION_KEY` (`openssl rand -hex 32`). Si el servicio ya tiene `GOOGLE_TOKEN_ENCRYPTION_KEY` con ese mismo formato, también sirve
 - `CALENDAR_SYNC_ENABLED=false` solo si hay que apagar la conexión. Si la variable no está, la API la activa cuando las credenciales y la clave están cargadas
+- `ANTHROPIC_API_KEY` — clave de [Claude Console](https://platform.claude.com) para el asistente. Sin ella el chat avisa que no está configurado; el resto funciona igual
 - Las mismas variables de calendario tienen que estar en el worker, que es quien copia los «Voy»
 
 ## Migraciones

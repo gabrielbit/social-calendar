@@ -22,6 +22,10 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 | POST | `/api/admin/reviews/:reviewId` | Resuelve un hallazgo (`action`: `publish`, `dismiss` o `link`; `eventId` si se elige el original) |
 | PATCH | `/api/admin/criteria` | Edita criterios de revisión |
 | POST | `/api/admin/users` | Suma un admin por slug |
+| GET | `/api/admin/agent-users` | Personas con asistente, tope y gasto del mes en dólares |
+| POST | `/api/admin/agent-users` | Habilita el asistente por `slug` |
+| PATCH | `/api/admin/agent-users/:userId` | Cambia el tope mensual (`monthlyLimitUsd`) |
+| DELETE | `/api/admin/agent-users/:userId` | Quita el acceso. Conserva tope y consumo |
 
 ## Health
 
@@ -98,6 +102,19 @@ Todas las rutas `/api/admin/*` piden sesión y que el usuario esté en `admin_us
 - `birthday_reminders_scan`
 - `index_event_search`
 - `search_index_backfill`
+
+## Asistente
+
+Piden sesión y estar habilitado en el admin (403 si no). Detalle en [asistente.md](../asistente.md).
+
+| Método | Ruta | Uso |
+|--------|------|-----|
+| GET | `/api/agent/thread` | Última conversación, con sus tarjetas |
+| POST | `/api/agent/chat` | Manda un mensaje: `text`, `imageUrls` propias, `threadId`, `timezone` y `viewing` (`occurrenceId` abierto) |
+| POST | `/api/agent/actions/:actionId/confirm` | Ejecuta un borrado propuesto |
+| POST | `/api/agent/actions/:actionId/dismiss` | Lo descarta |
+
+`/agent/chat` responde `application/x-ndjson`, una línea por evento: `start`, `text`, `tool`, `changed`, `done` o `error`. Antes de abrir el stream puede dar 402 (tope del mes), 409 (hay otra respuesta en curso), 429 o 503 (falta la clave).
 
 ## Lugares
 

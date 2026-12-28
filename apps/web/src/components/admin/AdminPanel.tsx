@@ -8,6 +8,7 @@ import {
   clientApiPatch,
   clientApiPost,
 } from "@/lib/api-client";
+import { AgentUsers } from "@/components/admin/AgentUsers";
 import { similarPlaces } from "@/lib/similar-places";
 
 type Place = {
@@ -566,6 +567,8 @@ export function AdminPanel({ initial }: { initial: AdminOverview }) {
           <button type="submit" className="btn-secondary" disabled={Boolean(busy)}>Sumar admin</button>
         </form>
       </section>
+
+      <AgentUsers />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink">Últimas corridas</h2>
