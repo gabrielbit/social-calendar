@@ -43,7 +43,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   const data = await getSocialData({ includePast: true, profileId: person?.id });
   const mode = parseVista(vista);
   const guest = !data.audience.id;
-  if (mode === "lista" || (!mode && guest)) {
+  if (!mode || mode === "lista") {
     return <SocialBoard {...data} now={new Date().toISOString()} calendar person={person} />;
   }
   const extras = person || guest ? { personal: [], birthdays: [] } : await getCalendarExtras(data.audience.id!);
@@ -53,7 +53,7 @@ export default async function CalendarPage({ searchParams }: Props) {
     : null;
   return (
     <HomeCalendar
-      key={`${mode ?? "semana"}-${day ?? ""}-${person?.id ?? "all"}`}
+      key={`${mode}-${day ?? ""}-${person?.id ?? "all"}`}
       events={data.events}
       groups={person || guest ? [] : data.audience.groups}
       personal={extras.personal}
@@ -61,7 +61,7 @@ export default async function CalendarPage({ searchParams }: Props) {
       googleConnected={person || guest ? false : data.audience.connected}
       profilePath={ownSlug ? `/a/${ownSlug}` : "/settings"}
       userId={data.audience.id}
-      initialMode={mode === "mes" ? "mes" : "semana"}
+      initialMode={mode}
       initialDay={day}
       person={person}
       followIds={data.audience.follows}
