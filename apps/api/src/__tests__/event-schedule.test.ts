@@ -54,6 +54,22 @@ describe("identidad de fechas", () => {
     expect(() => planSchedule({ ...weekly, rrule: "FREQ=WEEKLY;UNTIL=20270101" })).toThrow(/fecha/);
   });
 
+  it("al adelantar el cierre de una serie ya empezada cancela lo que sigue", () => {
+    const previous = {
+      starts_at: "2026-12-15T13:30:00.000Z",
+      ends_at: "2026-12-15T15:30:00.000Z",
+      all_day: false,
+      timezone: "America/Argentina/Buenos_Aires",
+      rrule: "FREQ=WEEKLY;UNTIL=20271223T025959Z",
+    };
+    const rows = planSchedule(
+      { ...previous, rrule: "FREQ=WEEKLY;UNTIL=20261223T025959Z" },
+      previous,
+      new Date("2027-01-01T20:00:00.000Z"),
+    );
+    expect(rows).toEqual([]);
+  });
+
   it("al cortar una serie deja las fechas previas y saca las siguientes", () => {
     const ongoing = { ...weekly, rrule: "FREQ=WEEKLY" };
     const rows = planSchedule(

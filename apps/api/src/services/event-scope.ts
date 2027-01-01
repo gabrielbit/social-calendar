@@ -1,6 +1,7 @@
 import {
   occurrenceSlot,
   parseRruleParts,
+  recurrenceIncludesInstant,
   remainingSeriesRrule,
   seriesSlotsBefore,
   truncateRruleBefore,
@@ -270,7 +271,11 @@ export async function applyScopedEventUpdate(userId: string, eventId: string, in
   const occurrences = await listEventOccurrences(event.id);
   const thisSlot = slotTime(occurrence);
   const hasEarlier = occurrences.some((row) => slotTime(row) < thisSlot);
-  if (!hasEarlier) return applyAll(userId, event, occurrence, payload);
+  const nextRrule = payload.rrule === undefined ? event.rrule : payload.rrule;
+  // Si el nuevo cierre deja afuera esta fecha, partir la serie armaría una regla sin ocurrencias.
+  if (!hasEarlier || (nextRrule && !recurrenceIncludesInstant(nextRrule, new Date(thisSlot)))) {
+    return applyAll(userId, event, occurrence, payload);
+  }
   return applyFollowing(userId, event, occurrence, occurrences, payload);
 }
 

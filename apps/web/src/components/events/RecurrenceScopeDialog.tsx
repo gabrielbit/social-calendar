@@ -9,6 +9,7 @@ type RecurrenceScopeDialogProps = {
   title: string;
   description: string;
   confirmLabel?: string;
+  omitThis?: boolean;
   onChoose: (scope: RecurrenceScope) => void;
   onClose: () => void;
 };
@@ -23,6 +24,7 @@ export function RecurrenceScopeDialog({
   open,
   title,
   description,
+  omitThis = false,
   onChoose,
   onClose,
 }: RecurrenceScopeDialogProps) {
@@ -59,7 +61,7 @@ export function RecurrenceScopeDialog({
           <p className="mt-1 text-sm text-ink-muted">{description}</p>
         </div>
         <div className="flex flex-col gap-2">
-          {OPTIONS.map((option) => (
+          {OPTIONS.filter((option) => !(omitThis && option.scope === "this")).map((option) => (
             <button
               key={option.scope}
               type="button"

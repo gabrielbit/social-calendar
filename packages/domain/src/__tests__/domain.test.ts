@@ -7,6 +7,8 @@ import {
   remainingSeriesRrule,
   resolveBirthdayDate,
   isLeapYear,
+  recurrenceIncludesInstant,
+  sameRecurrence,
   seriesSlotsBefore,
   truncateRruleBefore,
 } from "../recurrence.js";
@@ -104,6 +106,30 @@ describe("recurrence", () => {
       ),
     ).toBe(2);
     expect(occurrenceSlot({ starts_at: "a", original_starts_at: "b", series_starts_at: "c" })).toBe("c");
+  });
+
+  it("reconoce la misma repetición aunque cambie el formato del cierre", () => {
+    expect(
+      sameRecurrence(
+        "FREQ=WEEKLY;UNTIL=20271223T025959Z",
+        "FREQ=WEEKLY;UNTIL=20271222",
+        "America/Argentina/Buenos_Aires",
+      ),
+    ).toBe(true);
+    expect(
+      sameRecurrence(
+        "FREQ=WEEKLY;UNTIL=20271223T025959Z",
+        "FREQ=WEEKLY;UNTIL=20261223T025959Z",
+        "America/Argentina/Buenos_Aires",
+      ),
+    ).toBe(false);
+  });
+
+  it("una fecha de cierre anterior deja afuera la ocurrencia posterior", () => {
+    const slot = new Date("2027-01-05T13:30:00.000Z");
+    expect(recurrenceIncludesInstant("FREQ=WEEKLY;UNTIL=20271223T025959Z", slot)).toBe(true);
+    expect(recurrenceIncludesInstant("FREQ=WEEKLY;UNTIL=20261223T025959Z", slot)).toBe(false);
+    expect(recurrenceIncludesInstant("FREQ=WEEKLY", slot)).toBe(true);
   });
 
   it("resolves feb 29 on non-leap years", () => {

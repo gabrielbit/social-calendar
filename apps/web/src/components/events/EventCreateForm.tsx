@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { format } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import {
   buildRrule,
@@ -10,6 +9,7 @@ import {
   DEFAULT_TIMEZONE,
   PLATFORM_PUBLISHER_SLUG,
   parseRruleParts,
+  sameRecurrence,
   slugify,
   toIcsUntil,
   untilDateValue,
@@ -22,6 +22,7 @@ import { RecurrenceScopeDialog, type RecurrenceScope } from "@/components/events
 import { RichTextEditor } from "@/components/events/RichTextEditor";
 import { VenuePickerField, type VenuePickerValue } from "@/components/events/VenuePickerField";
 import { ensureEndsAfterStart, localDateAt, nextHourStart } from "@/lib/dates";
+import { recurrenceUntilMinDay } from "@/lib/event-recurrence";
 import { rememberedSection, safeReturnPath } from "@/lib/return-to";
 import { createAppVenue, type VenueSummary } from "@/lib/venues";
 import { socialLoginUrl } from "@/lib/social-login";
@@ -39,6 +40,7 @@ export type EventFormInitial = {
   allDay: boolean;
   rrule: string;
   occurrenceId?: string;
+  seriesStartsAt?: string;
   timezone: string;
   editorialStatus: "draft" | "published" | "cancelled";
   locationMode: "physical" | "online" | "hybrid";
@@ -88,10 +90,6 @@ function freqToForm(freq: RecurrenceFreq | null): RepeatFreq {
   if (freq === "WEEKLY") return "weekly";
   if (freq === "MONTHLY") return "monthly";
   return "none";
-}
-
-function localDay(date: Date): string {
-  return format(date, "yyyy-MM-dd");
 }
 
 function intervalUnit(freq: RepeatFreq, interval: number): string {
@@ -168,6 +166,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   const independentCreate = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [scopeOpen, setScopeOpen] = useState(false);
+  const [seriesScopeOnly, setSeriesScopeOnly] = useState(false);
   const [pendingMatches, setPendingMatches] = useState<RepostMatch[] | null>(null);
 
   useEffect(() => {
@@ -263,9 +262,16 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
       if (freq && repeatEnd === "count" && (!Number.isInteger(repeatCount) || repeatCount < 1)) {
         throw new Error("Indicá cuántas fechas tiene la serie.");
       }
+      const untilMinDay = recurrenceUntilMinDay({
+        startsAt,
+        seriesStartsAt: initial?.seriesStartsAt,
+        timezone,
+      });
       if (freq && repeatEnd === "until") {
         if (!repeatUntil) throw new Error("Elegí la fecha en la que deja de repetirse.");
-        if (repeatUntil < localDay(startsAt)) throw new Error("La fecha de fin no puede ser anterior al inicio.");
+        if (repeatUntil < untilMinDay) {
+          throw new Error("La fecha de fin no puede ser anterior al inicio de la serie.");
+        }
       }
       const nextRrule = freq
         ? buildRrule({
@@ -355,8 +361,10 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
           });
         }
         const preferred =
-          (initial?.occurrenceId && result.occurrences.find((o) => o.id === initial.occurrenceId)) ||
+          (initial?.occurrenceId &&
+            result.occurrences.find((o) => o.id === initial.occurrenceId && !o.cancelled)) ||
           result.occurrences.find((o) => !o.cancelled && Date.parse(o.endsAt) > Date.now()) ||
+          result.occurrences.find((o) => !o.cancelled) ||
           result.occurrences[0];
         track("publicar", initial ? "editar" : "crear", "evento", {
           valor: leave ? "salir" : "abrir",
@@ -374,6 +382,7 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
         pendingSave.current = persist;
         submitting.current = false;
         setLoading(false);
+        setSeriesScopeOnly(!sameRecurrence(nextRrule, initial?.rrule, timezone));
         setScopeOpen(true);
         return;
       }
@@ -402,6 +411,10 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
   async function confirmScope(scope: RecurrenceScope) {
     const persist = pendingSave.current;
     if (!persist) return;
+    if (scope === "this" && seriesScopeOnly) {
+      setError("El cambio de repetición no vale solo para esta fecha. Elegí esta y las siguientes, o todas.");
+      return;
+    }
     setScopeOpen(false);
     setError(null);
     setLoading(true);
@@ -730,7 +743,11 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
                     id="repeatUntil"
                     type="date"
                     className="input-field"
-                    min={localDay(startsAt)}
+                    min={recurrenceUntilMinDay({
+                      startsAt,
+                      seriesStartsAt: initial?.seriesStartsAt,
+                      timezone,
+                    })}
                     value={repeatUntil}
                     onChange={(event) => setRepeatUntil(event.target.value)}
                   />
@@ -954,7 +971,12 @@ export function EventCreateForm({ defaultDate, publisher, defaultContact, initia
       <RecurrenceScopeDialog
         open={scopeOpen}
         title="¿Cómo aplicamos estos cambios?"
-        description="Este plan se repite. Elegí si el cambio vale solo para esta fecha, para esta y las que siguen, o para toda la serie."
+        description={
+          seriesScopeOnly
+            ? "Cambiaste la repetición. Ese cambio vale para esta fecha y las que siguen, o para toda la serie."
+            : "Este plan se repite. Elegí si el cambio vale solo para esta fecha, para esta y las que siguen, o para toda la serie."
+        }
+        omitThis={seriesScopeOnly}
         onChoose={confirmScope}
         onClose={closeScope}
       />
