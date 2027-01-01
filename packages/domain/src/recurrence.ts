@@ -197,6 +197,35 @@ export function untilDateValue(until: string | null | undefined, timezone = DEFA
   }).format(parsed);
 }
 
+/** Compara reglas aunque el UNTIL venga en otro formato, si cae el mismo día local. */
+export function sameRecurrence(
+  left: string | null | undefined,
+  right: string | null | undefined,
+  timezone = DEFAULT_TIMEZONE,
+): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  const a = parseRruleParts(left);
+  const b = parseRruleParts(right);
+  return (
+    a.freq === b.freq &&
+    a.interval === b.interval &&
+    a.count === b.count &&
+    (a.byday ?? null) === (b.byday ?? null) &&
+    untilDateValue(a.until, timezone) === untilDateValue(b.until, timezone)
+  );
+}
+
+/** Una fecha de cierre anterior a esta ocurrencia deja la serie sin esa fecha. */
+export function recurrenceIncludesInstant(rrule: string | null | undefined, instant: Date): boolean {
+  if (!rrule) return false;
+  const until = parseRruleParts(rrule).until;
+  if (!until) return true;
+  const parsed = parseIcsDate(until);
+  if (!parsed) return true;
+  return instant.getTime() <= parsed.getTime();
+}
+
 function parseIcsDate(value: string): Date | null {
   if (/^\d{8}$/.test(value)) {
     const y = Number(value.slice(0, 4));

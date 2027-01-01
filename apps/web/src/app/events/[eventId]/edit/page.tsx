@@ -71,6 +71,7 @@ export default async function EditEventPage({ params, searchParams }: Props) {
       <EventCreateForm
         initial={{
           ...initial,
+          seriesStartsAt: initial.startsAt,
           startsAt: occurrence?.startsAt ?? initial.startsAt,
           endsAt: occurrence?.endsAt ?? initial.endsAt,
           allDay: occurrence?.allDay ?? initial.allDay,
